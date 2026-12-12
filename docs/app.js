@@ -310,20 +310,18 @@ if (typeof document !== 'undefined' && E) {
     slam() { this.noise(0.34, 0.3, 180, 0, 0.7); this.tone(82, 0.42, 'sine', 0.28, 42); },
     startBed() {
       if (!this.ctx || this.bedGain) return;
-      const len = this.ctx.sampleRate * 2;
+      const len = this.ctx.sampleRate * 4;
       const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
       const d = buf.getChannelData(0); let last = 0;
       for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; last = (last + 0.025 * w) / 1.025; d[i] = last * 2.6; }
+      for (let p = 0; p < 26; p++) { // baked-in crackle pops, no timers
+        const at = Math.floor(Math.random() * (len - 4000)), amp = 0.25 + Math.random() * 0.6, dec = 300 + Math.random() * 1600;
+        for (let i = 0; i < dec; i++) d[at + i] += (Math.random() * 2 - 1) * amp * Math.exp(-i / (dec / 4));
+      }
       const src = this.ctx.createBufferSource(); src.buffer = buf; src.loop = true;
       const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420;
       this.bedGain = this.ctx.createGain(); this.bedGain.gain.value = 0.028;
       src.connect(f); f.connect(this.bedGain); this.bedGain.connect(this.master); src.start();
-      const crackle = () => {
-        if (!document.hidden && !this.muted && this.ctx.state === 'running' && Math.random() < 0.75)
-          this.noise(0.025 + Math.random() * 0.04, 0.018 + Math.random() * 0.03, 1500 + Math.random() * 2600, 0, 2.5);
-        this.crackleTimer = setTimeout(crackle, 260 + Math.random() * 1100);
-      };
-      crackle();
     }
   };
 
@@ -336,10 +334,10 @@ if (typeof document !== 'undefined' && E) {
     if (reducedMotion || line.length < 8) { el.textContent = line; return; }
     let i = 0; el.textContent = '';
     sayTimer = setInterval(() => {
-      i = Math.min(line.length, i + 2);
+      i = Math.min(line.length, i + 4);
       el.textContent = line.slice(0, i);
       if (i >= line.length) { clearInterval(sayTimer); sayTimer = null; }
-    }, 17);
+    }, 34);
   }
   function react(cls) {
     const stage = $('#stage');
@@ -375,19 +373,36 @@ if (typeof document !== 'undefined' && E) {
   function spawnMotes() {
     if (reducedMotion) return;
     const host = $('#tavern-ambience'); if (!host || host.childElementCount) return;
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0; i < 7; i++) {
       const m = document.createElement('span');
-      const size = 4 + Math.random() * 9;
+      const size = 3 + Math.random() * 5;
       m.className = 'mote';
       m.style.width = m.style.height = size + 'px';
       m.style.left = (Math.random() * 100) + '%';
       m.style.top = (58 + Math.random() * 42) + '%';
       m.style.setProperty('--sway', (Math.random() * 130 - 65) + 'px');
-      m.style.animationDuration = (9 + Math.random() * 13) + 's';
-      m.style.animationDelay = (-Math.random() * 16) + 's';
+      m.style.animationDuration = (16 + Math.random() * 12) + 's';
+      m.style.animationDelay = (-Math.random() * 24) + 's';
       host.appendChild(m);
     }
   }
+
+  /* perf: pause ambience offscreen / guide tab / hidden */
+  (function () {
+    let stageVisible = true;
+    function apply() {
+      const guide = document.getElementById('view-guide');
+      const guideOpen = guide && !guide.hidden;
+      document.body.classList.toggle('ambience-paused', document.hidden || guideOpen || !stageVisible);
+    }
+    document.addEventListener('visibilitychange', apply);
+    const guide = document.getElementById('view-guide');
+    if (guide && window.MutationObserver) new MutationObserver(apply).observe(guide, { attributes: true, attributeFilter: ['hidden'] });
+    const stage = document.getElementById('stage');
+    if (stage && window.IntersectionObserver)
+      new IntersectionObserver(es => { stageVisible = es[0].isIntersecting; apply(); }, { threshold: 0.05 }).observe(stage);
+    apply();
+  })();
 
   /* ---------- run lifecycle ---------- */
   function newRun(keeperId) {
