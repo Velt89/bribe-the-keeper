@@ -42,6 +42,18 @@ optimizing. Exact tables: ENGINE-SPEC.md.
   into the pool. **No owner-withdraw function exists.** Emergency pause
   stops new ranked stakes only; tips/settle/claim always work.
 
+## Assists (added 2026-12-12, user pick: assists feed pool, score penalty)
+Chain-in-play shop, max ONE assist per ranked run; guest play free (one of
+each per run). Payment lands in the prize pool immediately; score penalty
+applies in realm replay. E +1 Move 0.05 GNOT/-150 · U Undo 0.03/-100
+(rewinds last move, rescues thrown-out) · S Scout 0.02/-50 (weakness +
+preview) · R Round for the house 0.02/-50 (+7 Trust/-10 Suspicion; tuned
+from +8 after sims showed Paranoid assisted best tying pure best) ·
+I Insurance 0.04/-100 (thrown out keeps half open loot, no full-clear via
+insurance). Balance sim: every assisted best stays below pure best
+(margins -25..-125). BuyAssist credits wallet+day+kind; SubmitRanked
+consumes it; assist token without credit is rejected.
+
 ## Modes
 - **Guest:** instant browser play vs today's keeper.
 - **Ranked:** Adena (or gnokey) submits move transcript + 0.05 GNOT stake;

@@ -114,3 +114,28 @@ bribesSpent, turnsUsed, finalTrust, finalSuspicion.
   EntryCSV(id) string, KeeperToday() int, DayInfo() string.
 - Render pages: "" home (pool, keeper today, how to play, top entries),
   "leaderboard", "pool", "agents" (guide), "replay/<id>".
+
+## Assists (v3, 2026-12-12)
+Tokens E/U/S/R/I, each kind max once per transcript; ranked realm enforces
+max one assist token total. Assist tokens consume no turn.
+- E extra: price 50000ugnot, penalty 150, turn limit 8->9 (unused-turn
+  bonus vs limit 9). Legal after move 8 before grab/lastCall closes.
+- U undo: 30000, penalty 100, rewind snapshot before last move
+  (trust/suspicion/purse/bribes/counts/tell/turns/locks); penalty, used
+  flags, turnLimit, insured, scouted persist. Legal after thrownOut
+  (rescue); illegal after grab/fullClear/lastCall or with no moves.
+- S scout: 20000, penalty 50, info only.
+- R round: 20000, penalty 50, Suspicion-10 clamp then Trust+7 clamp; may
+  open locks/full-clear; does not consume/arm tell bonus. (+8 tuned to +7:
+  sim gate, Paranoid assisted best tied pure best at +8.)
+- I insurance: 40000, penalty 100; thrownOut banks floor(openLoot/2),
+  score=max(0,banked-bribes-penalty), fullClear=false. LastCall uncovered.
+Penalty sum subtracted in every ending, floor 0. Full-clear with assist
+still qualifies, scores lower. Raw move tokens <= limit+(U?1:0);
+lastCall = net turns == limit; Forgetful decay turns 2..limit.
+Realm: BuyAssist(kind) exact price -> pool, credit wallet+day+kind, one
+unused credit/day, no buy after ranked today, paused blocks buys.
+SubmitRanked consumes matching credit; assist without credit aborts.
+LeaderboardCSV/EntryCSV tail appends assistKind,assistPenalty.
+Assisted best vs pure (exhaustive sim): margins -125/-100/-50/-25/-100
+for E/U/S/R/I on every keeper.

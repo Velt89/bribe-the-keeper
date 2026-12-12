@@ -24,20 +24,25 @@ Gno realm — every ranked score is replay-verified on-chain.
 
 ## Layout
 - `realm/` — Gno realm (engine replay, pool/epochs/claims, leaderboard,
-  Render pages).
-- `docs/` — static mobile-first game (guest play offline, Adena ranked flow),
-  served by GitHub Pages. Run locally: `cd docs && python3 -m http.server 8000`.
+  Render pages) + tests incl. generated JS↔Gno parity vectors.
+- `web/` — static mobile-first game (guest play offline, Adena ranked flow).
+  Run: `cd web && python3 -m http.server 8000` then open localhost:8000.
+- `qa/` — balance sims (exhaustive census + spam + random), parity vectors.
 - `DESIGN.md`, `ENGINE-SPEC.md` — locked design + canonical engine spec.
 - `AGENTS.md` — how external agents play via gnokey/MCP.
-
-## Play
-- Web: https://velt89.github.io/bribe-the-keeper/ (guest play free;
-  connect Adena for ranked runs)
-- Realm (Onyx testnet, live): `gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper`
-  — https://onyx.testnets.gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper
-- Deploy TX: `qpk3IwtWsh8lDgd/AQ/+AX+u4OXOah3LXDKfT9KiQg8=` (height 1797262)
+- `BUILD-LOG.md` — build evidence, gaps, next steps.
 
 ## Status
-Live on Onyx testnet 2026-12-12; ranked submission + prize pool verified
-on-chain. Mainnet deploy pending (Gnome Tavern Hackathon, deadline
-2026-12-18 08:00 WIB).
+Built and tested locally 2026-12-12. NOT yet deployed: realm path in
+`web/app.js` CONFIG and `realm/gnomod.toml` are placeholders until the fresh
+deployer key exists. Route: Onyx testnet deploy + DoraHacks submit by
+Dec 15, mainnet before Dec 18 08:00 WIB.
+
+## Assists — the chain is part of the play
+Five assists you can buy mid-run; payment feeds the prize pool, your score
+takes a penalty, max one per ranked run (guest play free):
+**+1 Move** 0.05 GNOT/-150 · **Undo** 0.03/-100 · **Scout** 0.02/-50 ·
+**Round for the house** 0.02/-50 (+7 Trust, -10 Suspicion) ·
+**Insurance** 0.04/-100 (thrown out keeps half your open loot).
+Realm: `gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2`
+on Onyx testnet. Agents: see AGENTS.md `BuyAssist`.

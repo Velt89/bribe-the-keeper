@@ -19,7 +19,19 @@
 // the Bribe repeat counter is shared across tiers; Grab after exactly
 // 8 moves is valid; transcripts are strict uppercase with per-token
 // whitespace trimmed and empty tokens rejected.
-package bribethekeeper
+//
+// Assists (locked design, 2026-12-12): tokens E/U/S/R/I never consume a
+// turn, each kind at most once per transcript, and every assist carries
+// a gold score penalty subtracted in every ending (floored at 0).
+// Ranked play allows at most ONE assist token, and only with a matching
+// credit bought the same chain-day via BuyAssist (price feeds the pool
+// immediately; one unused credit per wallet per day; credits expire at
+// day end with no refund). Guest transcripts (ReplayTranscript preview)
+// may combine kinds. Round is +7 Trust / -10 Suspicion: the locked +8
+// tied the Paranoid pure best (1000) in the exhaustive balance sim, so
+// the amount was tuned minimally to +7 (price/penalty unchanged; every
+// keeper's Round best is then pure-25). See qa/sim.mjs runAssists.
+package bribethekeeper2
 
 import (
 	"chain"
@@ -53,6 +65,8 @@ const (
 	forgetfulDecay  = 4   // keeper 3 only: Trust -= 4 at turns 2..8
 	fullClearBonus  = 100 // gold points
 	unusedTurnBonus = 25  // gold points per unused turn on full clear
+	roundTrustGain  = 7   // Round assist: +7 Trust (tuned from +8, see header)
+	roundSuspDelta  = -10 // Round assist: -10 Suspicion, applied before Trust
 	prizePct        = 90  // % of pool paid out per epoch
 	share1Pct       = 50  // % of prize
 	share2Pct       = 30  // % of prize; share3 takes the remainder
@@ -82,6 +96,13 @@ var (
 	bribeGold    = [3]int64{10, 25, 50}
 	bribeTierPct = [3]int64{50, 100, 160} // Trust multiplier %
 	bribeSuspAdj = [3]int64{-1, 0, 3}     // suspicion adjustment vs table
+	// Assists, index 0..4 = extra/undo/scout/round/insurance (tokens
+	// E/U/S/R/I). Prices are ugnot paid into the pool via BuyAssist;
+	// penalties are gold score points subtracted in every ending.
+	assistKinds   = [5]string{"extra", "undo", "scout", "round", "insurance"}
+	assistTokens  = [5]string{"E", "U", "S", "R", "I"}
+	assistPrice   = [5]int64{50000, 30000, 20000, 20000, 40000}
+	assistPenalty = [5]int64{150, 100, 50, 50, 100}
 )
 
 // ---------------------------------------------------------------------------
@@ -90,20 +111,22 @@ var (
 
 // Entry is one ranked submission, stored by value in the entries tree.
 type Entry struct {
-	ID         int64
-	Addr       address
-	Name       string // sanitized, <= 24 chars
-	IsAgent    bool
-	KeeperID   int64
-	Day        int64 // chainDay of submission
-	Epoch      int64
-	Transcript string
-	Score      int64 // gold points (score only)
-	Locks      int64
-	FullClear  bool
-	ThrownOut  bool
-	BribesGold int64
-	TurnsUsed  int64
+	ID            int64
+	Addr          address
+	Name          string // sanitized, <= 24 chars
+	IsAgent       bool
+	KeeperID      int64
+	Day           int64 // chainDay of submission
+	Epoch         int64
+	Transcript    string
+	Score         int64 // gold points (score only)
+	Locks         int64
+	FullClear     bool
+	ThrownOut     bool
+	BribesGold    int64
+	TurnsUsed     int64
+	AssistKind    string // "" when no assist was used
+	AssistPenalty int64  // gold points subtracted from the score
 }
 
 // Epoch is the settlement record for one 7-day epoch.
@@ -129,11 +152,12 @@ var (
 	poolUgnot   int64 // tracked pool; stakes + tips in, prizes out via Claim
 	nextEntryID int64
 
-	entries   avl.Tree // entryID (decimal) -> Entry
-	rankedDay avl.Tree // addr + "|" + day -> entryID (one ranked per wallet per day)
-	epochs    avl.Tree // epochID (decimal) -> Epoch
-	claimable avl.Tree // epochID + "|" + addr -> int64 ugnot
-	epochTop  avl.Tree // epochID -> topList (top full clears, maintained at submit)
+	entries       avl.Tree // entryID (decimal) -> Entry
+	rankedDay     avl.Tree // addr + "|" + day -> entryID (one ranked per wallet per day)
+	assistCredits avl.Tree // addr + "|" + day + "|" + kind -> bool (true = unused credit)
+	epochs        avl.Tree // epochID (decimal) -> Epoch
+	claimable     avl.Tree // epochID + "|" + addr -> int64 ugnot
+	epochTop      avl.Tree // epochID -> topList (top full clears, maintained at submit)
 )
 
 // topList holds an epoch's top-3 full-clear entry ids (0 = empty slot),
@@ -260,23 +284,109 @@ func sanitizeName(name string) string {
 // ---------------------------------------------------------------------------
 
 type replayResult struct {
-	Score      int64
-	Locks      int64
-	FullClear  bool
-	ThrownOut  bool
-	BribesGold int64
-	TurnsUsed  int64
-	Trust      int64
-	Suspicion  int64
+	Score         int64
+	Locks         int64
+	FullClear     bool
+	ThrownOut     bool
+	BribesGold    int64
+	TurnsUsed     int64
+	Trust         int64
+	Suspicion     int64
+	BankedLoot    int64
+	AssistCount   int64
+	AssistKind    string // the kind when AssistCount == 1, else ""
+	AssistPenalty int64
+}
+
+// assistIndex returns the assist index for a kind name, or -1.
+func assistIndex(kind string) int64 {
+	for i, k := range assistKinds {
+		if k == kind {
+			return int64(i)
+		}
+	}
+	return -1
+}
+
+// assistTokenIndex returns the assist index for a transcript token, or -1.
+func assistTokenIndex(tok string) int64 {
+	for i, t := range assistTokens {
+		if t == tok {
+			return int64(i)
+		}
+	}
+	return -1
+}
+
+func lootForLocks(locks int64) int64 {
+	loot := int64(0)
+	for l := int64(0); l < locks && l < 3; l++ {
+		loot += lockLoot[l]
+	}
+	return loot
 }
 
 // replay validates and replays a transcript against a keeper. It panics on
-// any invalid transcript. Pure: reads and writes no realm state.
+// any invalid transcript. Pure: reads and writes no realm state. Assist
+// tokens follow the header rules; multiple kinds are allowed here (guest
+// preview) — SubmitRanked additionally enforces at most one assist with a
+// matching purchased credit.
 func replay(keeperID int64, transcript string) replayResult {
 	require(keeperID >= 0 && keeperID <= 3, "invalid keeper")
 	require(transcript != "", "invalid transcript: empty")
 	tokens := strings.Split(transcript, ",")
-	require(len(tokens) <= turnsPerRun+1, "invalid transcript: too many tokens")
+	trimmed := make([]string, len(tokens))
+	for i, raw := range tokens {
+		tok := strings.TrimSpace(raw)
+		require(tok != "", "invalid transcript: empty token")
+		trimmed[i] = tok
+	}
+	tokens = trimmed
+
+	// Token budget: raw moves <= turn limit (8, or 9 with E) plus one
+	// extra raw move when U is present (the undone move stays in the
+	// transcript), plus <= 5 distinct assist tokens, plus optional G.
+	var assistUsed [5]bool
+	assistCount := int64(0)
+	moveCount := int64(0)
+	hasGrab := false
+	for i, tok := range tokens {
+		if tok == "G" {
+			require(i == len(tokens)-1, "invalid transcript: G not final")
+			hasGrab = true
+			continue
+		}
+		if ai := assistTokenIndex(tok); ai >= 0 {
+			require(!assistUsed[ai], "invalid transcript: assist already used: "+assistKinds[ai])
+			assistUsed[ai] = true
+			assistCount++
+			continue
+		}
+		switch tok {
+		case "L", "F", "X", "N", "T", "B10", "B25", "B50":
+			moveCount++
+		default:
+			panic("invalid transcript: unknown token " + tok)
+		}
+	}
+	limit := int64(turnsPerRun)
+	if assistUsed[0] { // extra
+		limit++
+	}
+	maxMoves := limit
+	if assistUsed[1] { // undo
+		maxMoves++
+	}
+	maxTokens := maxMoves + assistCount
+	if hasGrab {
+		maxTokens++
+	}
+	if hasGrab && int64(len(tokens)) > maxTokens {
+		panic("invalid transcript: too many tokens")
+	}
+	require(moveCount <= maxMoves,
+		ufmt.Sprintf("invalid transcript: more than %d moves", limit))
+	require(int64(len(tokens)) <= maxTokens, "invalid transcript: too many tokens")
 
 	trust := int64(0)
 	suspicion := int64(0)
@@ -284,39 +394,119 @@ func replay(keeperID int64, transcript string) replayResult {
 	bribes := int64(0)
 	locks := int64(0)
 	turns := int64(0)
+	turnLimit := int64(turnsPerRun)
 	tellBonus := false
+	insured := false
 	var useCount [6]int64
+	penalty := int64(0)
+	usedCount := int64(0)
+	usedKind := ""
+	ending := "" // "", "grab", "fullClear", "thrownOut" (lastCall is implicit)
 
-	for i, raw := range tokens {
-		tok := strings.TrimSpace(raw)
-		require(tok != "", "invalid transcript: empty token")
+	// Snapshot before the last move, for Undo.
+	hasSnapshot := false
+	var snapTrust, snapSuspicion, snapPurse, snapBribes, snapLocks, snapTurns int64
+	var snapCounts [6]int64
+	snapTell := false
+
+	result := func(score, banked int64) replayResult {
+		kind := ""
+		if usedCount == 1 {
+			kind = usedKind
+		}
+		return replayResult{
+			Score: score, Locks: locks,
+			FullClear: ending == "fullClear", ThrownOut: ending == "thrownOut",
+			BribesGold: bribes, TurnsUsed: turns, Trust: trust,
+			Suspicion: suspicion, BankedLoot: banked,
+			AssistCount: usedCount, AssistKind: kind, AssistPenalty: penalty,
+		}
+	}
+	endingLabel := func() string {
+		switch ending {
+		case "fullClear":
+			return "full clear"
+		case "thrownOut":
+			return "thrown out"
+		default:
+			return ending
+		}
+	}
+
+	for i, tok := range tokens {
+		last := i == len(tokens)-1
+
+		if ai := assistTokenIndex(tok); ai >= 0 {
+			kind := assistKinds[ai]
+			if ending != "" && !(kind == "undo" && ending == "thrownOut") {
+				if kind == "undo" {
+					panic("invalid transcript: undo after " + endingLabel())
+				}
+				panic("invalid transcript: assist after " + endingLabel())
+			}
+			switch kind {
+			case "undo":
+				require(hasSnapshot && turns >= 1,
+					"invalid transcript: undo with no moves to undo")
+				trust, suspicion, purse, bribes = snapTrust, snapSuspicion, snapPurse, snapBribes
+				locks, turns, useCount, tellBonus = snapLocks, snapTurns, snapCounts, snapTell
+				hasSnapshot = false
+				ending = ""
+				// Penalty/used-flags, turnLimit and insured persist.
+			case "extra":
+				turnLimit = turnsPerRun + 1
+			case "scout":
+				// Info only; no state change beyond penalty/used flag.
+			case "insurance":
+				insured = true
+			case "round":
+				// Suspicion first (clamped), then Trust (clamped).
+				// Does not consume or arm the tell bonus.
+				suspicion = clamp(suspicion+roundSuspDelta, 0, 100)
+				trust = clamp(trust+roundTrustGain, 0, 100)
+				for locks < 3 && trust >= lockTrust[locks] {
+					locks++
+				}
+			}
+			usedCount++
+			usedKind = kind
+			penalty += assistPenalty[ai]
+			if kind == "round" && locks == 3 {
+				ending = "fullClear"
+				if !last && assistTokenIndex(tokens[i+1]) >= 0 {
+					continue // assist branch panics with the assist message
+				}
+				require(last, "invalid transcript: moves after full clear")
+				score := totalLoot() - bribes + fullClearBonus +
+					unusedTurnBonus*(turnLimit-turns) - penalty
+				if score < 0 {
+					score = 0
+				}
+				return result(score, totalLoot())
+			}
+			continue
+		}
 
 		if tok == "G" { // Grab & Run: final token only, no turn consumed.
-			require(i == len(tokens)-1, "invalid transcript: G not final")
+			require(ending == "", "invalid transcript: grab after "+endingLabel())
 			require(locks >= 1, "invalid transcript: grab with no lock open")
-			loot := int64(0)
-			for l := int64(0); l < locks; l++ {
-				loot += lockLoot[l]
-			}
-			score := loot - bribes
+			loot := lootForLocks(locks)
+			score := loot - bribes - penalty
 			if score < 0 {
 				score = 0
 			}
-			return replayResult{Score: score, Locks: locks, BribesGold: bribes,
-				TurnsUsed: turns, Trust: trust, Suspicion: suspicion}
+			ending = "grab"
+			return result(score, loot)
 		}
 
-		require(turns < turnsPerRun, "invalid transcript: more than 8 moves")
-
-		// Forgetful decay: keeper 3 forgets you a little each new turn.
-		if keeperID == 3 && turns >= 1 {
-			trust = clamp(trust-forgetfulDecay, 0, 100)
-		}
-		turns++
+		require(ending == "", "invalid transcript: move after "+endingLabel())
+		require(turns < turnLimit, "invalid transcript: no turns left")
 
 		move := int64(-1)
 		gain := int64(0)
 		suspDelta := int64(0)
+		bribeAmt := int64(0)
+		tier := int64(0)
 		switch tok {
 		case "L":
 			move = 0
@@ -330,25 +520,39 @@ func replay(keeperID int64, transcript string) replayResult {
 			move = 5
 		case "B10", "B25", "B50":
 			move = 2
-			tier := int64(0)
 			if tok == "B25" {
 				tier = 1
 			} else if tok == "B50" {
 				tier = 2
 			}
-			amt := bribeGold[tier]
-			require(amt <= purse, "invalid transcript: unaffordable bribe")
-			purse -= amt
-			bribes += amt
+			bribeAmt = bribeGold[tier]
+			require(bribeAmt <= purse, "invalid transcript: unaffordable bribe")
+		default:
+			panic("invalid transcript: unknown token " + tok)
+		}
+
+		// Snapshot for Undo: state before this move (Forgetful decay
+		// is part of the move; undoing restores pre-decay Trust).
+		snapTrust, snapSuspicion, snapPurse, snapBribes = trust, suspicion, purse, bribes
+		snapLocks, snapTurns, snapCounts, snapTell = locks, turns, useCount, tellBonus
+		hasSnapshot = true
+
+		// Forgetful decay: keeper 3 forgets you a little each new turn
+		// (start of turns 2..turnLimit).
+		if keeperID == 3 && turns >= 1 {
+			trust = clamp(trust-forgetfulDecay, 0, 100)
+		}
+		turns++
+
+		if move == 2 {
+			purse -= bribeAmt
+			bribes += bribeAmt
 			gain = baseTrust[keeperID][move] * bribeTierPct[tier] / 100
 			suspDelta = baseSuspicion[keeperID][move] + bribeSuspAdj[tier]
 			if tier == 0 && baseSuspicion[keeperID][move] >= 0 && suspDelta < 0 {
 				suspDelta = 0
 			}
-		default:
-			panic("invalid transcript: unknown token " + tok)
-		}
-		if move != 2 {
+		} else {
 			gain = baseTrust[keeperID][move]
 			suspDelta = baseSuspicion[keeperID][move]
 		}
@@ -375,32 +579,59 @@ func replay(keeperID int64, transcript string) replayResult {
 		}
 
 		if suspicion >= 100 { // thrown out (wins over a same-move full clear)
-			require(i == len(tokens)-1, "invalid transcript: moves after thrown out")
-			return replayResult{Score: 0, Locks: locks, ThrownOut: true,
-				BribesGold: bribes, TurnsUsed: turns, Trust: trust, Suspicion: suspicion}
-		}
-		if locks == 3 { // full clear auto-banks
-			require(i == len(tokens)-1, "invalid transcript: moves after full clear")
-			score := totalLoot() - bribes + fullClearBonus + unusedTurnBonus*(turnsPerRun-turns)
+			ending = "thrownOut"
+			if !last {
+				// Only an Undo rescue may follow. A following assist
+				// token is rejected by the assist branch with its own
+				// message; anything else fails here.
+				if assistTokenIndex(tokens[i+1]) >= 0 {
+					continue
+				}
+				if tokens[i+1] == "G" {
+					panic("invalid transcript: grab after thrown out")
+				}
+				panic("invalid transcript: moves after thrown out")
+			}
+			banked := int64(0)
+			if insured {
+				banked = lootForLocks(locks) / 2
+			}
+			score := banked - bribes - penalty
 			if score < 0 {
 				score = 0
 			}
-			return replayResult{Score: score, Locks: locks, FullClear: true,
-				BribesGold: bribes, TurnsUsed: turns, Trust: trust, Suspicion: suspicion}
+			return result(score, banked)
+		}
+		if locks == 3 { // full clear auto-banks
+			ending = "fullClear"
+			if !last && assistTokenIndex(tokens[i+1]) >= 0 {
+				continue // assist branch panics with the assist message
+			}
+			require(last, "invalid transcript: moves after full clear")
+			score := totalLoot() - bribes + fullClearBonus +
+				unusedTurnBonus*(turnLimit-turns) - penalty
+			if score < 0 {
+				score = 0
+			}
+			return result(score, totalLoot())
 		}
 	}
 
-	// No grab / full clear / thrown out: must be a full 8-move last call,
-	// unbanked loot lost, score 0.
-	require(turns == turnsPerRun, "invalid transcript: incomplete run")
-	return replayResult{Score: 0, Locks: locks, BribesGold: bribes,
-		TurnsUsed: turns, Trust: trust, Suspicion: suspicion}
+	// No grab / full clear / thrown out: must be a full last call
+	// (net turns == turn limit), unbanked loot lost. Insurance does
+	// not cover last call.
+	require(ending == "", "invalid transcript: incomplete run")
+	require(turns == turnLimit, "invalid transcript: incomplete run")
+	return result(0, 0)
 }
 
 // ReplayTranscript is a free, read-only preview: replay a transcript against
 // a keeper without staking anything. Returns one CSV line:
 // score,locks,fullClear,thrownOut,bribesGold,turnsUsed,finalTrust,finalSuspicion
-// Panics on an invalid transcript, exactly as SubmitRanked would.
+// Panics on an invalid transcript. Assist tokens are allowed here with
+// no credit check and multiple kinds may combine (guest preview);
+// SubmitRanked additionally enforces at most one assist backed by a
+// purchased credit. The score already includes assist penalties.
 func ReplayTranscript(keeperID int64, transcript string) string {
 	r := replay(keeperID, transcript)
 	return ufmt.Sprintf("%d,%d,%t,%t,%d,%d,%d,%d",
@@ -450,6 +681,15 @@ func SubmitRanked(cur realm, name string, isAgent bool, transcript string) int64
 
 	keeperID := day % 4
 	r := replay(keeperID, transcript) // panics on invalid transcript
+	require(r.AssistCount <= 1,
+		"ranked allows at most one assist token")
+	creditKey := ""
+	if r.AssistCount == 1 {
+		creditKey = assistCreditKey(caller, day, r.AssistKind)
+		unused, _ := assistCredits.Get(creditKey).(bool)
+		require(unused,
+			"assist credit required: BuyAssist(\""+r.AssistKind+"\") first, same day")
+	}
 
 	id := nextEntryID
 	nextEntryID++
@@ -459,14 +699,58 @@ func SubmitRanked(cur realm, name string, isAgent bool, transcript string) int64
 		Transcript: transcript, Score: r.Score, Locks: r.Locks,
 		FullClear: r.FullClear, ThrownOut: r.ThrownOut,
 		BribesGold: r.BribesGold, TurnsUsed: r.TurnsUsed,
+		AssistKind: r.AssistKind, AssistPenalty: r.AssistPenalty,
 	}
 	entries.Set(strconv.FormatInt(id, 10), e)
 	rankedDay.Set(dayKey, id)
+	if creditKey != "" {
+		assistCredits.Set(creditKey, false) // consume the credit
+	}
 	if e.FullClear {
 		updateEpochTop(e)
 	}
 	addPool(stakeUgnot)
 	return id
+}
+
+func assistCreditKey(addr address, day int64, kind string) string {
+	return addr.String() + "|" + strconv.FormatInt(day, 10) + "|" + kind
+}
+
+// unusedAssistKind returns the kind of addr's unused assist credit for
+// the given day, or "" if there is none.
+func unusedAssistKind(addr address, day int64) string {
+	for _, kind := range assistKinds {
+		if unused, _ := assistCredits.Get(assistCreditKey(addr, day, kind)).(bool); unused {
+			return kind
+		}
+	}
+	return ""
+}
+
+// BuyAssist buys one assist credit for today: kind is one of "extra",
+// "undo", "scout", "round", "insurance" and exactly that kind's price
+// in ugnot must be attached. The payment feeds the prize pool
+// immediately. One unused credit per wallet per chain-day; the credit
+// is consumed by a ranked submission whose transcript uses that assist
+// token, and expires unused at day end with no refund (it already fed
+// the pool). Buying after today's ranked attempt, or while paused, is
+// rejected. Returns the new pool total in ugnot.
+func BuyAssist(cur realm, kind string) int64 {
+	require(!paused, "ranked play is paused")
+	ai := assistIndex(kind)
+	require(ai >= 0, "unknown assist kind: "+kind)
+	caller := cur.Previous().Address()
+	require(attachedUgnot(cur) == assistPrice[ai],
+		ufmt.Sprintf("assist %s costs exactly %dugnot", kind, assistPrice[ai]))
+	day := chainDay()
+	dayKey := caller.String() + "|" + strconv.FormatInt(day, 10)
+	require(rankedDay.Get(dayKey) == nil, "already played ranked today")
+	require(unusedAssistKind(caller, day) == "",
+		"already has an unused assist credit today")
+	assistCredits.Set(assistCreditKey(caller, day, kind), true)
+	addPool(assistPrice[ai])
+	return poolUgnot
 }
 
 // Tip is a patron tip into the prize pool: exactly `amount` ugnot must be
@@ -599,9 +883,9 @@ func SweepExpired(cur realm, epochID int64) int64 {
 }
 
 // SetPaused pauses or unpauses ranked play. Owner (deployer) only. Pausing
-// blocks SubmitRanked only; Tip, SettleEpoch, Claim and SweepExpired keep
-// working so prizes can never be frozen by the owner. There is deliberately
-// no owner withdraw function.
+// blocks SubmitRanked and BuyAssist; Tip, SettleEpoch, Claim and
+// SweepExpired keep working so prizes can never be frozen by the owner.
+// There is deliberately no owner withdraw function.
 func SetPaused(cur realm, p bool) {
 	require(cur.Previous().Address() == owner, "only owner can pause")
 	paused = p
@@ -737,15 +1021,15 @@ func DayInfo() string {
 		runtime.ChainHeight(), blocksPerDay)
 }
 
-const csvHeader = "id,addr,name,isAgent,keeperId,day,epoch,transcript,score,locks,fullClear,thrownOut,bribesGold,turnsUsed"
+const csvHeader = "id,addr,name,isAgent,keeperId,day,epoch,transcript,score,locks,fullClear,thrownOut,bribesGold,turnsUsed,assistKind,assistPenalty"
 
 func entryCSV(e Entry) string {
 	// Transcript contains commas, so it is quoted; names are sanitized to
 	// never contain commas or quotes.
-	return ufmt.Sprintf("%d,%s,%s,%t,%d,%d,%d,\"%s\",%d,%d,%t,%t,%d,%d",
+	return ufmt.Sprintf("%d,%s,%s,%t,%d,%d,%d,\"%s\",%d,%d,%t,%t,%d,%d,%s,%d",
 		e.ID, e.Addr.String(), e.Name, e.IsAgent, e.KeeperID, e.Day, e.Epoch,
 		e.Transcript, e.Score, e.Locks, e.FullClear, e.ThrownOut,
-		e.BribesGold, e.TurnsUsed)
+		e.BribesGold, e.TurnsUsed, e.AssistKind, e.AssistPenalty)
 }
 
 // LeaderboardCSV returns an epoch's entries as CSV (header + rows), sorted
@@ -771,6 +1055,44 @@ func EntryCSV(id int64) string {
 func ClaimableOf(epochID int64, addr address) int64 {
 	amt, _ := claimable.Get(strconv.FormatInt(epochID, 10) + "|" + addr.String()).(int64)
 	return amt
+}
+
+// AssistCredit returns addr's unused assist credit for today as
+// key=value pairs: "kind=<kind>,day=<chainDay>", with kind empty when
+// there is no unused credit today (never bought, already consumed, or
+// bought on an earlier day — credits expire at day end).
+func AssistCredit(addr string) string {
+	day := chainDay()
+	return ufmt.Sprintf("kind=%s,day=%d", unusedAssistKind(address(addr), day), day)
+}
+
+// AssistInfo returns the assist shop as key=value pairs: for each kind,
+// <kind>Token, <kind>PriceUgnot and <kind>Penalty (gold score points).
+func AssistInfo() string {
+	out := ""
+	for i, kind := range assistKinds {
+		if i > 0 {
+			out += ","
+		}
+		out += ufmt.Sprintf("%sToken=%s,%sPriceUgnot=%d,%sPenalty=%d",
+			kind, assistTokens[i], kind, assistPrice[i], kind, assistPenalty[i])
+	}
+	return out
+}
+
+// assistShopLine is the shared Render copy for the assist shop.
+func assistShopLine() string {
+	return "Assists (optional, ranked: at most one per run): buy a credit " +
+		"with `BuyAssist(kind)` before submitting — the price feeds the " +
+		"prize pool, the penalty is gold score points subtracted in every " +
+		"ending. `extra` (+1 Move, token `E`) 50000ugnot / -150; " +
+		"`undo` (rewind last move, rescues thrown-out, `U`) 30000ugnot / -100; " +
+		"`scout` (preview moves, `S`) 20000ugnot / -50; " +
+		"`round` (Round for the house: +7 Trust / -10 Suspicion, `R`) 20000ugnot / -50; " +
+		"`insurance` (thrown out banks half the open loot, `I`) 40000ugnot / -100. " +
+		"One unused credit per wallet per day; credits expire at day end " +
+		"with no refund. A full clear with an assist still qualifies for " +
+		"epoch prizes, at the penalized score."
 }
 
 // ---------------------------------------------------------------------------
@@ -810,6 +1132,9 @@ func entryLine(rank int, e Entry) string {
 	} else if e.ThrownOut {
 		badge = " thrown out"
 	}
+	if e.AssistKind != "" {
+		badge += ufmt.Sprintf(" (assist: %s, -%d)", e.AssistKind, e.AssistPenalty)
+	}
 	return ufmt.Sprintf("%d. **%s** (%s) — %d gold, %d/3 locks%s, keeper %s, day %d, entry #%d\n",
 		rank, sanitize.InlineText(e.Name), kind, e.Score, e.Locks, badge,
 		keeperName(e.KeeperID), e.Day, e.ID)
@@ -832,14 +1157,15 @@ func renderHome() string {
 	out += "**Gold is score only** — purse, bribes and loot are fictional points. " +
 		"**GNOT is the pool only** — stakes and tips fund weekly prizes for the top full clears.\n\n"
 	if paused {
-		out += "> Ranked play is currently **paused**. Tips, settlement and claims still work.\n\n"
+		out += "> Ranked play is currently **paused** (assists cannot be bought either). Tips, settlement and claims still work.\n\n"
 	}
 	out += "## How to play\n\n" +
 		"1. Preview free with `ReplayTranscript(keeperId, transcript)` — no stake, no state.\n" +
 		"2. Submit ranked with `SubmitRanked(name, isAgent, transcript)` and exactly 50000ugnot attached.\n" +
-		"3. Transcript tokens: `L` Listen, `F` Flatter, `B10`/`B25`/`B50` Bribe (gold), `X` Bluff, `N` Name-drop, `T` Threaten, final `G` Grab & Run. Example: `L,F,F,N,X,G`.\n" +
+		"3. Transcript tokens: `L` Listen, `F` Flatter, `B10`/`B25`/`B50` Bribe (gold), `X` Bluff, `N` Name-drop, `T` Threaten, final `G` Grab & Run, plus assist tokens `E`/`U`/`S`/`R`/`I` (see below). Example: `L,F,F,N,X,G`.\n" +
 		"4. Locks open at Trust 30 / 60 / 90 (100 / 250 / 600 gold). Full clear pays +100 and +25 per unused turn.\n" +
 		"5. Each 7-day epoch, anyone can `SettleEpoch`: 90% of the pool splits 50/30/20 among the top 3 full clears. Winners `Claim` within 30 days.\n\n"
+	out += "## Assists\n\n" + assistShopLine() + "\n\n"
 	out += "## Top entries this epoch\n\n"
 	top := epochEntries(epochOfDay(day))
 	if len(top) == 0 {
@@ -884,8 +1210,9 @@ func renderPool() string {
 	out += "- Claims: winners call `Claim(epochId)` within 30 days of settlement. " +
 		"After that anyone can `SweepExpired(epochId)` to return unclaimed prizes to the pool.\n"
 	out += "- Patron tips (`Tip(amount)` with ugnot attached) grow the pool and buy nothing.\n"
-	out += "- There is **no owner withdraw**. The owner can only pause ranked play; " +
-		"tips, settlement, claims and sweeps always work.\n"
+	out += "- " + assistShopLine() + "\n"
+	out += "- There is **no owner withdraw**. The owner can only pause ranked play " +
+		"(which also stops assist sales); tips, settlement, claims and sweeps always work.\n"
 	out += "- Gold (purse, bribes, loot, score) is fictional points only. GNOT is the pool only.\n"
 	return out
 }
@@ -901,23 +1228,38 @@ func renderAgents() string {
 		"- `ReplayTranscript(keeperId, transcript) string` — free preview, returns " +
 		"`score,locks,fullClear,thrownOut,bribesGold,turnsUsed,finalTrust,finalSuspicion`. " +
 		"Panics on an invalid transcript, exactly as a ranked submission would.\n" +
-		"- `LeaderboardCSV(epoch) string`, `EntryCSV(id) string`, `ClaimableOf(epoch, addr) int64`.\n\n" +
+		"- `LeaderboardCSV(epoch) string`, `EntryCSV(id) string`, `ClaimableOf(epoch, addr) int64`.\n" +
+		"- `AssistInfo() string` — assist tokens/prices/penalties as key=value pairs. " +
+		"`AssistCredit(addr string) string` — `kind=<kind>,day=<chainDay>` for today's unused credit (kind empty if none).\n\n" +
 		"## Write (crossing functions)\n\n" +
 		"- `SubmitRanked(name, isAgent, transcript) int64` — attach exactly `50000ugnot`. " +
 		"One ranked attempt per wallet per chain-day (17280 blocks). Returns entry id. " +
 		"Set `isAgent=true` honestly; humans and agents share one leaderboard.\n" +
+		"- `BuyAssist(kind string) int64` — attach exactly the kind's price " +
+		"(extra 50000, undo 30000, scout 20000, round 20000, insurance 40000 ugnot); " +
+		"credited to the pool, returns the new pool. One unused credit per wallet per " +
+		"chain-day, bought before today's ranked attempt; consumed by a ranked " +
+		"transcript using that assist token; expires at day end, no refund.\n" +
 		"- `Tip(amount int64) int64` — attach exactly `amount` ugnot; credited to the pool.\n" +
 		"- `SettleEpoch(epochId) int64` — anyone, after the epoch ends.\n" +
 		"- `Claim(epochId) int64` — claim your own prize within 30 days of settlement.\n" +
 		"- `SweepExpired(epochId) int64` — anyone, after the claim deadline; returns unclaimed to the pool.\n\n" +
 		"## Transcript format\n\n" +
-		"Comma-separated tokens, max 9: `L` Listen, `F` Flatter, `B10`/`B25`/`B50` Bribe " +
+		"Comma-separated tokens: `L` Listen, `F` Flatter, `B10`/`B25`/`B50` Bribe " +
 		"(10/25/50 gold from a 200-gold purse), `X` Bluff, `N` Name-drop, `T` Threaten, " +
-		"and a final `G` Grab & Run (only with at least one lock open, consumes no turn). " +
-		"A run is 8 moves unless it ends early by grab, full clear, or being thrown out " +
+		"a final `G` Grab & Run (only with at least one lock open, consumes no turn), " +
+		"and assist tokens `E`/`U`/`S`/`R`/`I` (below; ranked: at most one, backed by " +
+		"a same-day `BuyAssist` credit). " +
+		"A run is 8 moves (9 with `E`) unless it ends early by grab, full clear, or being thrown out " +
 		"(suspicion 100). Locks open at Trust 30/60/90. Repeating a move decays its Trust " +
 		"gain (100/70/45/25%). Listen sets a tell bonus: next non-Listen move gains x150% Trust. " +
-		"The Forgetful keeper loses 4 Trust at the start of turns 2..8.\n\n" +
+		"The Forgetful keeper loses 4 Trust at the start of turns 2..turnLimit.\n\n" +
+		assistShopLine() + " Assist tokens never consume a turn and each kind may " +
+		"be used at most once per transcript. `U` rewinds to before the last move and " +
+		"is the only assist legal immediately after being thrown out. `R` applies " +
+		"-10 Suspicion then +7 Trust (clamped) and may full-clear. `I` banks half the " +
+		"open loot (floored) if thrown out; last call is not covered. Preview any " +
+		"assist transcript free with `ReplayTranscript` (no credit needed to preview).\n\n" +
 		"Gold is score only. GNOT is the pool only. Ranked calls must be direct user " +
 		"calls (maketx call) with the stake attached — calls routed through another " +
 		"realm are rejected, so an agent needs its own wallet.\n"
@@ -941,6 +1283,10 @@ func renderReplay(id int64) string {
 		e.Score, e.Locks, e.FullClear, e.ThrownOut)
 	out += ufmt.Sprintf("- Bribes spent: %d gold, turns used: %d, final Trust %d, final Suspicion %d\n",
 		r.BribesGold, r.TurnsUsed, r.Trust, r.Suspicion)
+	if e.AssistKind != "" {
+		out += ufmt.Sprintf("- Assist: %s (-%d gold penalty, already in the score)\n",
+			e.AssistKind, e.AssistPenalty)
+	}
 	out += "\nGold is score only; the ranked stake was GNOT into the prize pool. " +
 		"Verify it yourself: `ReplayTranscript` with this keeper and transcript " +
 		"reproduces this result exactly — the keeper is a deterministic engine, not an LLM.\n"
