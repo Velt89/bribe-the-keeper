@@ -780,11 +780,13 @@ if (typeof document !== 'undefined' && E) {
     if (location.hash !== (isGuide ? '#guide' : '#play')) history.replaceState(null, '', isGuide ? '#guide' : '#play');
     window.scrollTo(0, 0);
   }
-  document.addEventListener('DOMContentLoaded', function () {
+  function bindTabs() {
     var tp = document.getElementById('tab-play');
     var tg = document.getElementById('tab-guide');
     if (tp) tp.addEventListener('click', function () { show('play'); });
     if (tg) tg.addEventListener('click', function () { show('guide'); });
     if (location.hash === '#guide') show('guide');
-  });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindTabs);
+  else bindTabs();
 })();
