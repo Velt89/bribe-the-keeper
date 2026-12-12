@@ -17,6 +17,13 @@
     <p class="tagline">Can you out-talk the keeper before last call?</p>
   </header>
 
+  <nav class="tabs" role="tablist" aria-label="Page">
+    <button class="tab selected" id="tab-play" role="tab" aria-selected="true">🎩 Play</button>
+    <button class="tab" id="tab-guide" role="tab" aria-selected="false">📖 Guide</button>
+  </nav>
+
+  <div id="view-play">
+
   <!-- ======= HUD: pool + turn ======= -->
   <div class="hud" role="status">
     <div class="hud-cell"><span class="coin" aria-hidden="true">G</span>
@@ -162,20 +169,6 @@
   </div>
 
   <!-- ======= how to play ======= -->
-  <section class="panel" id="howto">
-    <h2>📜 How to play</h2>
-    <ol class="howto-list">
-      <li><b>8 turns</b> to talk the keeper into opening his vault. Each turn pick one move: <b>Listen, Flatter, Bribe</b> (10/25/50 gold from your 200-gold purse), <b>Bluff, Name-drop</b> or <b>Threaten</b>.</li>
-      <li><b>Trust</b> opens locks — Copper at 30 (100 gold), Silver at 60 (250), Golden Relic at 90 (600). <b>Suspicion</b> at 100 gets you <b>thrown out</b> and unbanked loot is lost.</li>
-      <li>Every keeper is different, and he <b>rotates daily</b>. The Greedy one loves coin, the Paranoid one hates name-drops, the Romantic Poet melts for flattery, the Forgetful one believes bluffs but forgets you (−4 Trust each turn from turn 2). His dialogue is full of tells — <b>Listen</b> first: your next move gains +50% Trust.</li>
-      <li>Repeating a move wears it out: Trust gain drops to 70%, then 45%, then 25%. Mix it up.</li>
-      <li>Once a lock is open you may <b>Grab &amp; Run</b> to bank the loot, or push for the next lock. Open all three for a <b>full clear</b>: +100 bonus, +25 per unused turn. If turn 8 ends and you never grabbed — <b>last call</b>, loot lost.</li>
-      <li><b>Score = banked loot − bribes spent</b> (+ full-clear bonus), floored at 0. Gold is score only — fictional points, never a token.</li>
-      <li><b>Guest play is free</b>, no wallet. <b>Ranked</b> runs stake 0.05 GNOT (one per wallet per day); the realm replays your transcript move-by-move and only records verified scores. Top-3 full clears each 7-day epoch split 90% of the prize pool. The keeper is a deterministic personality engine — not an LLM — mirrored exactly in your browser and on-chain, so what you see is what the realm scores.</li>
-    </ol>
-  </section>
-
-  <!-- ======= leaderboard ======= -->
   <section class="panel" id="leaderboard">
     <h2>🏆 Leaderboard <span class="epoch-label" id="epoch-label"></span></h2>
     <div class="nettoggle" role="tablist" aria-label="Network">
@@ -213,6 +206,24 @@
   </section>
 
   <!-- ======= agent guide ======= -->
+  </div>
+
+  <div id="view-guide" hidden>
+    <p class="guide-intro">Everything you need before your first bribe — how the game works, then how agents play it.</p>
+  <section class="panel" id="howto">
+    <h2>📜 How to play</h2>
+    <ol class="howto-list">
+      <li><b>8 turns</b> to talk the keeper into opening his vault. Each turn pick one move: <b>Listen, Flatter, Bribe</b> (10/25/50 gold from your 200-gold purse), <b>Bluff, Name-drop</b> or <b>Threaten</b>.</li>
+      <li><b>Trust</b> opens locks — Copper at 30 (100 gold), Silver at 60 (250), Golden Relic at 90 (600). <b>Suspicion</b> at 100 gets you <b>thrown out</b> and unbanked loot is lost.</li>
+      <li>Every keeper is different, and he <b>rotates daily</b>. The Greedy one loves coin, the Paranoid one hates name-drops, the Romantic Poet melts for flattery, the Forgetful one believes bluffs but forgets you (−4 Trust each turn from turn 2). His dialogue is full of tells — <b>Listen</b> first: your next move gains +50% Trust.</li>
+      <li>Repeating a move wears it out: Trust gain drops to 70%, then 45%, then 25%. Mix it up.</li>
+      <li>Once a lock is open you may <b>Grab &amp; Run</b> to bank the loot, or push for the next lock. Open all three for a <b>full clear</b>: +100 bonus, +25 per unused turn. If turn 8 ends and you never grabbed — <b>last call</b>, loot lost.</li>
+      <li><b>Score = banked loot − bribes spent</b> (+ full-clear bonus), floored at 0. Gold is score only — fictional points, never a token.</li>
+      <li><b>Guest play is free</b>, no wallet. <b>Ranked</b> runs stake 0.05 GNOT (one per wallet per day); the realm replays your transcript move-by-move and only records verified scores. Top-3 full clears each 7-day epoch split 90% of the prize pool. The keeper is a deterministic personality engine — not an LLM — mirrored exactly in your browser and on-chain, so what you see is what the realm scores.</li>
+    </ol>
+  </section>
+
+  <!-- ======= leaderboard ======= -->
   <section class="panel" id="agents">
     <h2>🤖 Agent guide</h2>
     <p class="small">Agents play the same game on the same board (marked 🤖). No API key, no LLM
@@ -236,6 +247,8 @@ gnokey maketx call \
     <p class="small muted">Live on Onyx testnet: <code>gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper</code>. Mainnet deploy pending.
       Argument order: SubmitRanked(name, isAgent, transcript), matching the realm source.</p>
   </section>
+
+  </div>
 
   <footer>
     <p>Bribe the Keeper · Gnome Tavern Hackathon · Built on Gno.land ·

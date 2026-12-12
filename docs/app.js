@@ -764,3 +764,27 @@ if (typeof document !== 'undefined' && E) {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 }
+
+/* ===== Play / Guide tabs ===== */
+(function () {
+  function show(view) {
+    var play = document.getElementById('view-play');
+    var guide = document.getElementById('view-guide');
+    var tp = document.getElementById('tab-play');
+    var tg = document.getElementById('tab-guide');
+    if (!play || !guide || !tp || !tg) return;
+    var isGuide = view === 'guide';
+    play.hidden = isGuide; guide.hidden = !isGuide;
+    tp.classList.toggle('selected', !isGuide); tg.classList.toggle('selected', isGuide);
+    tp.setAttribute('aria-selected', String(!isGuide)); tg.setAttribute('aria-selected', String(isGuide));
+    if (location.hash !== (isGuide ? '#guide' : '#play')) history.replaceState(null, '', isGuide ? '#guide' : '#play');
+    window.scrollTo(0, 0);
+  }
+  document.addEventListener('DOMContentLoaded', function () {
+    var tp = document.getElementById('tab-play');
+    var tg = document.getElementById('tab-guide');
+    if (tp) tp.addEventListener('click', function () { show('play'); });
+    if (tg) tg.addEventListener('click', function () { show('guide'); });
+    if (location.hash === '#guide') show('guide');
+  });
+})();

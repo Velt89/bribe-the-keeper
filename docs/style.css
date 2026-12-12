@@ -348,3 +348,9 @@ footer { text-align: center; font-size: .82rem; opacity: .7; margin-top: 26px; l
   .speech.pop, .modal-box, .toast { animation: none; }
   .burst-coin { display: none; }
 }
+
+/* ===== Play / Guide tabs ===== */
+.tabs{display:flex;gap:8px;margin:14px 0 4px}
+.tab{flex:1;padding:12px;border-radius:14px;border:2px solid #8a5a12;background:#2a1a0c;color:#f3d9a4;font:inherit;font-weight:700;font-size:17px;cursor:pointer}
+.tab.selected{background:linear-gradient(#f7c948,#e8a91c);color:#3a2405}
+.guide-intro{color:#f3d9a4;font-style:italic;text-align:center;margin:16px 8px 4px}
