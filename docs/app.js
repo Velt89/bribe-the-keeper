@@ -236,18 +236,164 @@ if (typeof document !== 'undefined' && E) {
     $('#toasts').appendChild(el);
     setTimeout(() => el.remove(), 4200);
   }
-  function say(line) {
-    const el = $('#speech');
-    el.textContent = line;
-    el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
-  }
+  function say(line) { sayJuicy(line); }
   function eventLine(msg) { $('#event-line').textContent = msg || ''; }
+
+
+  /* ---------- JUICE: sound + reactions (no game logic) ---------- */
+  const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const Sound = {
+    ctx: null, master: null, bedGain: null, crackleTimer: null,
+    muted: false,
+    init() {
+      try { this.muted = localStorage.getItem('bk-muted') === '1'; } catch (e) {}
+      this.paintMute();
+    },
+    paintMute() {
+      const b = $('#mute-btn');
+      if (b) { b.textContent = this.muted ? '🔇' : '🔊'; b.setAttribute('aria-label', this.muted ? 'Unmute sound' : 'Mute sound'); }
+    },
+    ensure() {
+      if (this.ctx) { if (this.ctx.state === 'suspended' && !document.hidden) this.ctx.resume(); return this.ctx; }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain(); this.master.gain.value = this.muted ? 0 : 0.42;
+      this.master.connect(this.ctx.destination);
+      this.startBed();
+      return this.ctx;
+    },
+    toggle() {
+      this.muted = !this.muted;
+      try { localStorage.setItem('bk-muted', this.muted ? '1' : '0'); } catch (e) {}
+      if (this.master) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.42, this.ctx.currentTime, 0.03);
+      this.paintMute();
+      if (!this.muted) { this.ensure(); this.blip(660, 0.09, 'triangle', 0.12); }
+    },
+    vary(f) { return f * (0.93 + Math.random() * 0.14); },
+    tone(freq, dur, type, gain, slideTo, delay) {
+      if (this.muted || !this.ensure()) return;
+      const t = this.ctx.currentTime + (delay || 0);
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = type || 'sine'; o.frequency.setValueAtTime(this.vary(freq), t);
+      if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(30, this.vary(slideTo)), t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(gain || 0.14, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.05);
+    },
+    noise(dur, gain, freq, delay, q) {
+      if (this.muted || !this.ensure()) return;
+      const t = this.ctx.currentTime + (delay || 0);
+      const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      const src = this.ctx.createBufferSource(); src.buffer = buf;
+      const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = this.vary(freq); f.Q.value = q || 0.9;
+      const g = this.ctx.createGain(); g.gain.setValueAtTime(gain, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      src.connect(f); f.connect(g); g.connect(this.master); src.start(t);
+    },
+    blip(f, dur, type, gain) { this.tone(f, dur || 0.1, type || 'triangle', gain || 0.1); },
+    move(key, tier) {
+      const base = { listen: 520, flatter: 740, bluff: 430, namedrop: 590, threaten: 190 }[key];
+      if (key === 'bribe') { this.coin(); return; }
+      if (key === 'threaten') { this.tone(170, 0.22, 'sawtooth', 0.07, 95); this.noise(0.14, 0.05, 420); return; }
+      if (base) this.tone(base, 0.13, key === 'flatter' ? 'sine' : 'triangle', 0.1, base * (tier === 'bad' ? 0.82 : 1.18));
+      if (key === 'listen') this.tone(880, 0.16, 'sine', 0.06, 1180, 0.07);
+    },
+    coin() { [1560, 2090, 2630].forEach((f, i) => this.tone(f, 0.16, 'triangle', 0.11, f * 0.92, i * 0.045)); this.noise(0.08, 0.05, 5200); },
+    lock() { this.noise(0.07, 0.16, 2400, 0, 4); this.tone(1180, 0.28, 'sine', 0.13, 1560, 0.05); this.tone(1760, 0.36, 'sine', 0.09, 2090, 0.13); },
+    thud() { this.tone(105, 0.28, 'sine', 0.22, 58); this.noise(0.16, 0.09, 260); },
+    fanfare() { [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.34, 'triangle', 0.13, f, i * 0.1)); this.coin(); },
+    slam() { this.noise(0.34, 0.3, 180, 0, 0.7); this.tone(82, 0.42, 'sine', 0.28, 42); },
+    startBed() {
+      if (!this.ctx || this.bedGain) return;
+      const len = this.ctx.sampleRate * 2;
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = buf.getChannelData(0); let last = 0;
+      for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; last = (last + 0.025 * w) / 1.025; d[i] = last * 2.6; }
+      const src = this.ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+      const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420;
+      this.bedGain = this.ctx.createGain(); this.bedGain.gain.value = 0.028;
+      src.connect(f); f.connect(this.bedGain); this.bedGain.connect(this.master); src.start();
+      const crackle = () => {
+        if (!document.hidden && !this.muted && this.ctx.state === 'running' && Math.random() < 0.75)
+          this.noise(0.025 + Math.random() * 0.04, 0.018 + Math.random() * 0.03, 1500 + Math.random() * 2600, 0, 2.5);
+        this.crackleTimer = setTimeout(crackle, 260 + Math.random() * 1100);
+      };
+      crackle();
+    }
+  };
+
+  let sayTimer = null;
+  function sayJuicy(line) {
+    const el = $('#speech');
+    el.setAttribute('aria-label', line);
+    el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+    if (sayTimer) { clearInterval(sayTimer); sayTimer = null; }
+    if (reducedMotion || line.length < 8) { el.textContent = line; return; }
+    let i = 0; el.textContent = '';
+    sayTimer = setInterval(() => {
+      i = Math.min(line.length, i + 2);
+      el.textContent = line.slice(0, i);
+      if (i >= line.length) { clearInterval(sayTimer); sayTimer = null; }
+    }, 17);
+  }
+  function react(cls) {
+    const stage = $('#stage');
+    stage.classList.remove('react-lean', 'react-recoil', 'react-grin', 'react-squint', 'react-slam');
+    void stage.offsetWidth;
+    stage.classList.add(cls);
+    setTimeout(() => stage.classList.remove(cls), 900);
+  }
+  function floatNum(text, cls) {
+    if (reducedMotion) return;
+    const host = $('.meters'); if (!host) return;
+    const el = document.createElement('span');
+    el.className = 'float-num ' + cls; el.textContent = text;
+    host.appendChild(el); setTimeout(() => el.remove(), 1300);
+  }
+  function juiceMove(ev, tier) {
+    Sound.move(ev.key, tier);
+    if (ev.trustGain > 0) floatNum('+' + ev.trustGain + ' Trust', 'float-trust');
+    if (ev.suspicionDelta) floatNum((ev.suspicionDelta > 0 ? '+' : '') + ev.suspicionDelta + ' Suspicion', 'float-suspicion');
+    if (ev.suspicionDelta >= 12) { react('react-recoil'); Sound.thud(); }
+    else if (ev.key === 'bribe' && tier !== 'bad') react('react-grin');
+    else if (ev.key === 'bluff' || ev.key === 'namedrop') react('react-squint');
+    else if (ev.trustGain >= 8) react('react-lean');
+    else if (tier === 'bad') react('react-recoil');
+    (ev.newLocks || []).forEach((idx, n) => {
+      const lock = $('#lock-' + idx);
+      if (lock) { lock.classList.remove('just-opened'); void lock.offsetWidth; lock.classList.add('just-opened'); }
+      setTimeout(() => Sound.lock(), 120 + n * 160);
+    });
+    const card = $('#move-' + ev.key);
+    if (card) { card.classList.remove('played'); void card.offsetWidth; card.classList.add('played'); }
+  }
+  function spawnMotes() {
+    if (reducedMotion) return;
+    const host = $('#tavern-ambience'); if (!host || host.childElementCount) return;
+    for (let i = 0; i < 26; i++) {
+      const m = document.createElement('span');
+      const size = 4 + Math.random() * 9;
+      m.className = 'mote';
+      m.style.width = m.style.height = size + 'px';
+      m.style.left = (Math.random() * 100) + '%';
+      m.style.top = (58 + Math.random() * 42) + '%';
+      m.style.setProperty('--sway', (Math.random() * 130 - 65) + 'px');
+      m.style.animationDuration = (9 + Math.random() * 13) + 's';
+      m.style.animationDelay = (-Math.random() * 16) + 's';
+      host.appendChild(m);
+    }
+  }
 
   /* ---------- run lifecycle ---------- */
   function newRun(keeperId) {
     app.run = E.createRun(keeperId);
     app.busy = false;
-    $('#stage').classList.remove('thrown', 'cleared');
+    $('#stage').classList.remove('thrown', 'cleared', 'celebrate');
     hideModal('#decision-modal'); hideModal('#result-modal');
     say(KEEPER_UI[keeperId].intro);
     eventLine(keeperId === app.todayKeeper
@@ -276,7 +422,8 @@ if (typeof document !== 'undefined' && E) {
     const ui = KEEPER_UI[app.run.keeperId];
     render();
 
-    if (ev.key === 'grab') { finishUi(ui.grab); return; }
+    if (ev.key === 'grab') { juiceMove(ev, 'good'); $('#stage').classList.add('celebrate'); Sound.fanfare(); finishUi(ui.grab); return; }
+    juiceMove(ev, outcomeTier(ev));
 
     // dialogue
     if (ev.newLocks.length && !app.run.over) say(ui.lock);
@@ -297,8 +444,8 @@ if (typeof document !== 'undefined' && E) {
     if (app.run.over) {
       app.busy = true;
       setTimeout(() => {
-        if (app.run.ending === 'thrownOut') { $('#stage').classList.add('thrown'); finishUi(ui.thrown); }
-        else if (app.run.ending === 'fullClear') { $('#stage').classList.add('cleared'); burstCoins(); finishUi(ui.clear); }
+        if (app.run.ending === 'thrownOut') { $('#stage').classList.add('thrown'); react('react-slam'); Sound.slam(); finishUi(ui.thrown); }
+        else if (app.run.ending === 'fullClear') { $('#stage').classList.add('cleared', 'celebrate'); burstCoins(); Sound.fanfare(); finishUi(ui.clear); }
       }, 800);
       return;
     }
@@ -404,6 +551,7 @@ if (typeof document !== 'undefined' && E) {
     $('#trust-bar-wrap').setAttribute('aria-valuenow', run.trust);
     $('#suspicion-bar-wrap').setAttribute('aria-valuenow', run.suspicion);
     $('#suspicion-bar-wrap').classList.toggle('danger', run.suspicion >= 70 && !run.over);
+    const de = $('#danger-edge'); if (de) de.classList.toggle('on', run.suspicion >= 70 && !run.over);
     for (let i = 0; i < 3; i++) $('#lock-' + i).classList.toggle('open', run.locksOpened > i);
     $('#loot-amount').textContent = E.lootForLocks(run.locksOpened) + ' gold';
     $('#purse-amount').textContent = run.purse + ' gold';
@@ -684,6 +832,10 @@ if (typeof document !== 'undefined' && E) {
 
   /* ---------- wiring ---------- */
   function init() {
+    Sound.init(); spawnMotes();
+    const mb = $('#mute-btn'); if (mb) mb.addEventListener('click', () => Sound.toggle());
+    document.addEventListener('pointerdown', () => Sound.ensure(), { once: true });
+    document.addEventListener('visibilitychange', () => { if (!Sound.ctx) return; if (document.hidden) Sound.ctx.suspend(); else if (!Sound.muted) Sound.ctx.resume(); });
     // practice keeper chips
     const chips = $('#keeper-chips');
     E.KEEPERS.forEach(k => {

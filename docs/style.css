@@ -354,3 +354,74 @@ footer { text-align: center; font-size: .82rem; opacity: .7; margin-top: 26px; l
 .tab{flex:1;padding:12px;border-radius:14px;border:2px solid #8a5a12;background:#2a1a0c;color:#f3d9a4;font:inherit;font-weight:700;font-size:17px;cursor:pointer}
 .tab.selected{background:linear-gradient(#f7c948,#e8a91c);color:#3a2405}
 .guide-intro{color:#f3d9a4;font-style:italic;text-align:center;margin:16px 8px 4px}
+
+/* ===== JUICE PASS: living tavern ===== */
+body{background:
+ radial-gradient(900px 520px at 50% -80px,rgba(255,176,66,.28),transparent 62%),
+ radial-gradient(700px 500px at 8% 38%,rgba(214,90,30,.14),transparent 60%),
+ radial-gradient(700px 500px at 94% 30%,rgba(232,169,28,.12),transparent 60%),
+ repeating-linear-gradient(90deg,#201105 0 86px,#2b1a0e 86px 172px,#241407 172px 258px),var(--wood-dark)}
+.wrap{position:relative;z-index:2}
+.tavern-ambience{position:fixed;inset:0;z-index:1;pointer-events:none;overflow:hidden}
+.mote{position:absolute;border-radius:50%;background:radial-gradient(circle,#ffe9a8,rgba(244,188,46,0) 70%);opacity:0;animation:mote-drift linear infinite}
+@keyframes mote-drift{0%{transform:translate3d(0,12vh,0) scale(.7);opacity:0}12%{opacity:.75}55%{opacity:.45}100%{transform:translate3d(var(--sway),-72vh,0) scale(1.15);opacity:0}}
+.vignette{position:fixed;inset:0;z-index:3;pointer-events:none;background:radial-gradient(ellipse at 50% 42%,transparent 52%,rgba(10,4,0,.55) 100%)}
+.danger-edge{position:fixed;inset:0;z-index:4;pointer-events:none;opacity:0;box-shadow:inset 0 0 90px 28px rgba(214,58,46,.75);transition:opacity .6s}
+.danger-edge.on{opacity:.55;animation:danger-edge-pulse 1.15s ease-in-out infinite}
+@keyframes danger-edge-pulse{0%,100%{opacity:.28}50%{opacity:.65}}
+.banner{position:relative;transform-origin:50% -18px;animation:sign-sway 7s ease-in-out infinite;background:
+ repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0 3px,transparent 3px 26px),
+ linear-gradient(180deg,#6d4423,#3c2410)}
+.banner::before,.banner::after{content:'';position:absolute;top:-14px;width:3px;height:16px;background:repeating-linear-gradient(180deg,#8a6a35 0 4px,#5d431f 4px 8px)}
+.banner::before{left:12%}.banner::after{right:12%}
+@keyframes sign-sway{0%,100%{transform:rotate(-.45deg)}50%{transform:rotate(.45deg)}}
+.mute-btn{flex:0 0 54px;border:2px solid var(--brass);background:rgba(20,10,4,.72);color:var(--parchment);border-radius:999px;min-height:52px;font-size:19px;line-height:1}
+.panel,.moves{background:
+ repeating-linear-gradient(93deg,rgba(255,220,150,.035) 0 14px,transparent 14px 42px),
+ radial-gradient(420px 180px at 50% 0,rgba(255,190,80,.13),transparent 70%),
+ linear-gradient(180deg,rgba(92,58,28,.72),rgba(43,26,14,.86))}
+.move-card{background:
+ radial-gradient(120px 70px at 50% 0,rgba(255,255,255,.55),transparent 70%),
+ repeating-linear-gradient(0deg,rgba(138,90,43,.05) 0 2px,transparent 2px 9px),
+ linear-gradient(180deg,var(--parchment),var(--parchment-2))}
+.stage{isolation:isolate}
+.stage img{animation:keeper-breathe 4.6s ease-in-out infinite;transform-origin:50% 78%}
+@keyframes keeper-breathe{0%,100%{transform:scale(1.015) translateY(0)}50%{transform:scale(1.035) translateY(-4px)}}
+.fire-glow{position:absolute;inset:auto -12% -28% -12%;height:62%;z-index:2;pointer-events:none;background:radial-gradient(ellipse at 50% 100%,rgba(255,150,40,.5),rgba(214,90,30,.22) 42%,transparent 72%);mix-blend-mode:screen;animation:fire-flicker 1.7s ease-in-out infinite}
+@keyframes fire-flicker{0%,100%{opacity:.62;transform:scaleY(1)}28%{opacity:.88;transform:scaleY(1.05)}52%{opacity:.7}76%{opacity:.96;transform:scaleY(1.08)}}
+.patrons{position:absolute;left:0;right:0;bottom:0;width:100%;height:92px;z-index:3;pointer-events:none;filter:drop-shadow(0 -3px 8px rgba(0,0,0,.35))}
+.patrons .mug{animation:mug-bob 3.8s ease-in-out infinite;transform-origin:104px 74px}
+.patrons .mug2{animation-delay:-1.7s}
+@keyframes mug-bob{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-3px) rotate(-3deg)}}
+.candle{position:absolute;bottom:16px;z-index:4;width:13px;height:42px;border-radius:4px;background:linear-gradient(90deg,#cbb27c,#f6e7c8 45%,#b08a4a);box-shadow:0 4px 10px rgba(0,0,0,.55);pointer-events:none}
+.candle-l{left:84px}.candle-r{right:16px;height:34px}
+.flame{position:absolute;left:50%;top:-17px;width:13px;height:19px;transform:translateX(-50%);border-radius:50% 50% 50% 50%/62% 62% 38% 38%;background:radial-gradient(circle at 50% 72%,#fff6c8 0 22%,#ffc93e 45%,#f07818 78%,rgba(240,120,24,0));filter:drop-shadow(0 0 12px rgba(255,170,40,.95));animation:flame-dance .72s ease-in-out infinite alternate;transform-origin:50% 100%}
+.candle-r .flame{animation-delay:-.34s}
+@keyframes flame-dance{from{transform:translateX(-54%) rotate(-4deg) scaleY(.94)}to{transform:translateX(-46%) rotate(4deg) scaleY(1.1)}}
+.vault,.speech,.keeper-plate,#burst{z-index:6}
+.stage.react-lean img{animation:react-lean .72s cubic-bezier(.34,1.56,.64,1)}
+.stage.react-recoil img{animation:react-recoil .62s ease-in-out}
+.stage.react-grin img{animation:react-grin .8s ease-in-out}
+.stage.react-squint img{animation:react-squint .78s ease-in-out}
+.stage.react-slam img{animation:react-slam .7s cubic-bezier(.2,1.6,.4,1)}
+@keyframes react-lean{0%{transform:scale(1.02)}42%{transform:scale(1.09) translateY(5px)}100%{transform:scale(1.025)}}
+@keyframes react-recoil{0%,100%{transform:scale(1.025) translateX(0)}18%{transform:scale(1.02) translateX(-9px) rotate(-.7deg)}42%{transform:translateX(8px) rotate(.6deg)}66%{transform:translateX(-5px)}84%{transform:translateX(3px)}}
+@keyframes react-grin{0%{transform:scale(1.02);filter:brightness(1)}42%{transform:scale(1.075) translateY(3px);filter:brightness(1.17) saturate(1.22) drop-shadow(0 0 18px rgba(244,188,46,.75))}100%{transform:scale(1.025);filter:brightness(1.03)}}
+@keyframes react-squint{0%,100%{transform:scale(1.025)}38%{transform:scale(1.06) rotate(-1.1deg);filter:contrast(1.12) brightness(.94)}68%{transform:scale(1.045) rotate(.7deg)}}
+@keyframes react-slam{0%{transform:scale(1.06)}38%{transform:scale(.985) translateY(8px)}62%{transform:scale(1.03) translateY(-3px)}100%{transform:scale(1.015)}}
+.meters{position:relative}
+.float-num{position:absolute;z-index:8;font-weight:900;font-size:1.05rem;text-shadow:0 2px 5px rgba(0,0,0,.75);pointer-events:none;animation:float-up 1.25s ease-out forwards}
+.float-trust{left:22%;top:8px;color:#9be15d}.float-suspicion{right:16%;top:8px;color:#ff8a7a}
+@keyframes float-up{0%{transform:translateY(8px) scale(.85);opacity:0}18%{opacity:1}100%{transform:translateY(-34px) scale(1.12);opacity:0}}
+.lock.just-opened{animation:lock-pop .85s cubic-bezier(.34,1.8,.64,1)}
+@keyframes lock-pop{0%{transform:scale(1)}38%{transform:scale(1.28) rotate(-4deg);box-shadow:0 0 34px rgba(244,188,46,1)}72%{transform:scale(.94) rotate(2deg)}100%{transform:scale(1)}}
+.move-card.played{animation:card-played .55s ease-out}
+@keyframes card-played{0%{transform:translateY(0)}38%{transform:translateY(-7px) scale(1.045);box-shadow:0 12px 22px rgba(0,0,0,.5),0 0 20px rgba(244,188,46,.8)}100%{transform:translateY(0)}}
+.stage.celebrate::before{content:'';position:absolute;inset:0;z-index:5;pointer-events:none;background:radial-gradient(circle at 50% 58%,rgba(255,224,138,.55),transparent 58%);animation:celebrate-flash 1s ease-out forwards}
+@keyframes celebrate-flash{from{opacity:1}to{opacity:0}}
+@media (prefers-reduced-motion:reduce){
+ .banner,.stage img,.fire-glow,.flame,.patrons .mug,.danger-edge.on{animation:none!important}
+ .mote{display:none}
+ .stage.react-lean img,.stage.react-recoil img,.stage.react-grin img,.stage.react-squint img,.stage.react-slam img,.lock.just-opened,.move-card.played,.float-num{animation:none!important}
+ .float-num{display:none}
+}
