@@ -14,8 +14,8 @@ const CONFIG = {
       key: 'onyx', label: 'Onyx Testnet', chainId: 'onyx-1',
       rpc: 'https://rpc.onyx.testnets.gno.land/',
       gnoweb: 'https://onyx.testnets.gno.land',
-      // Deployed on Onyx 2026-12-12, height 1797262 (inert until approver enables).
-      realmPath: 'gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper',
+      // === REALM PATH (assists realm; set at integration/deploy) ===
+      realmPath: 'gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2',
     },
     mainnet: {
       key: 'mainnet', label: 'Gno.land Mainnet', chainId: 'gnoland-1',
@@ -36,6 +36,51 @@ const CONFIG = {
 
 const E = (typeof BribeEngine !== 'undefined') ? BribeEngine
   : (typeof require !== 'undefined' ? require('./engine.js') : null);
+
+/* ================= assists (locked design, user 2026-12-12) =================
+   E +1 Move 0.05 GNOT -150 · U Undo 0.03 -100 · S Scout 0.02 -50 ·
+   R Round for the house 0.02 -50 (+7 Trust/-10 Suspicion) ·
+   I Insurance 0.04 -100 (thrown out keeps half open loot).
+   Engine contract: E.ASSISTS map by kind {token, priceUgnot, penalty, ...}.
+   These fallback constants keep the shop correct if E.ASSISTS is missing
+   at load (engine landing in parallel); engine values win when present. */
+const ASSIST_FALLBACK = [
+  { kind: 'extra',     token: 'E', name: '+1 Move',            icon: '⏳', priceUgnot: 50000, penalty: 150, effect: 'Turn limit 8 → 9' },
+  { kind: 'undo',      token: 'U', name: 'Undo',               icon: '↩',  priceUgnot: 30000, penalty: 100, effect: 'Take back last move — even thrown out' },
+  { kind: 'scout',     token: 'S', name: 'Scout',              icon: '🔭', priceUgnot: 20000, penalty: 50,  effect: 'Exact weakness + next-move preview' },
+  { kind: 'round',     token: 'R', name: 'Round for the house', icon: '🍻', priceUgnot: 20000, penalty: 50, effect: '+7 Trust, −10 Suspicion' },
+  { kind: 'insurance', token: 'I', name: 'Insurance',          icon: '🛟', priceUgnot: 40000, penalty: 100, effect: 'Thrown out? Keep half open loot' },
+];
+function assistDefs() {
+  const src = (E && E.ASSISTS) || {};
+  return ASSIST_FALLBACK.map(fb => {
+    // engine map is by kind; tolerate a map by token too
+    const fromEngine = src[fb.kind] || src[fb.token] || {};
+    return {
+      kind: fb.kind, icon: fb.icon,
+      // Round effect text follows the engine table if it carries the numbers
+      effect: (typeof fromEngine.trustGain === 'number')
+        ? '+' + fromEngine.trustGain + ' Trust, ' + fromEngine.suspicionDelta + ' Suspicion'
+        : fb.effect,
+      token: fromEngine.token || fb.token,
+      name: fromEngine.name || fb.name,
+      priceUgnot: (typeof fromEngine.priceUgnot === 'number') ? fromEngine.priceUgnot : fb.priceUgnot,
+      penalty: (typeof fromEngine.penalty === 'number') ? fromEngine.penalty : fb.penalty,
+    };
+  });
+}
+function assistDefByKind(kind) { return assistDefs().find(d => d.kind === kind) || null; }
+function assistDefByToken(token) { return assistDefs().find(d => d.token === token) || null; }
+function engineHasAssists() { return !!(E && E.ASSISTS); }
+function formatPriceGnot(ugnot) {
+  return (ugnot / 1000000).toFixed(6).replace(/0+$/, '').replace(/\.$/, '') + ' GNOT';
+}
+/* Assist kinds present in a transcript string, in order (duplicates kept). */
+function assistKindsInTranscript(transcript) {
+  return String(transcript || '').split(',').map(t => t.trim())
+    .map(t => { const d = assistDefByToken(t); return d ? d.kind : null; })
+    .filter(Boolean);
+}
 
 /* ================= keeper presentation + dialogue ================= */
 /* Lines are written tells: each keeper's reactions hint at his weakness.
@@ -135,8 +180,10 @@ function parseCSVLine(line) {
 
 /* LeaderboardCSV rows, per ENGINE-SPEC stored fields:
    id,addr,name,isAgent,keeperId,day,epoch,"transcript",score,locks,fullClear,thrownOut,bribesGold,turnsUsed
-   Transcript is quoted by the realm; parseCSVLine handles quotes, and the
-   tail re-join also tolerates unquoted transcripts. Header line skipped. */
+   Assists realm appends two tail fields: assistKind,assistPenalty.
+   Old rows (14 fields) still parse; new rows are recognised by a known
+   assist kind (or empty/none) in the penultimate field + numeric penalty,
+   which also keeps unquoted old transcripts from being misread. */
 function parseLeaderboardCSV(text) {
   const rows = [];
   for (const raw of String(text || '').split('\n')) {
@@ -145,16 +192,23 @@ function parseLeaderboardCSV(text) {
     const p = parseCSVLine(line);
     if (!/^\d+$/.test((p[0] || '').trim())) continue; // header / junk
     if (p.length < 14) continue;
-    const tail = p.slice(-6); // score, locks, fullClear, thrownOut, bribesGold, turnsUsed
+    const kindField = (p[p.length - 2] || '').trim();
+    const hasAssistTail = p.length >= 16 &&
+      /^(extra|undo|scout|round|insurance|none|-)?$/i.test(kindField) &&
+      /^-?\d+$/.test((p[p.length - 1] || '').trim());
+    const tailLen = hasAssistTail ? 8 : 6;
+    const tail = p.slice(-tailLen); // score, locks, fullClear, thrownOut, bribesGold, turnsUsed[, assistKind, assistPenalty]
     rows.push({
       id: +p[0], addr: p[1], name: p[2],
       isAgent: /^(true|1|yes)$/i.test((p[3] || '').trim()),
       keeperId: +p[4], day: +p[5], epoch: +p[6],
-      transcript: p.slice(7, p.length - 6).join(','),
+      transcript: p.slice(7, p.length - tailLen).join(','),
       score: +tail[0], locks: +tail[1],
       fullClear: /^(true|1|yes)$/i.test((tail[2] || '').trim()),
       thrownOut: /^(true|1|yes)$/i.test((tail[3] || '').trim()),
       bribesGold: +tail[4], turnsUsed: +tail[5],
+      assistKind: hasAssistTail && !/^(none|-)?$/i.test(kindField) ? kindField.toLowerCase() : null,
+      assistPenalty: hasAssistTail ? +tail[7] : 0,
     });
   }
   rows.sort((a, b) => b.score - a.score || a.id - b.id);
@@ -196,6 +250,29 @@ function buildSubmitParams(caller, net, name, transcript, isAgent) {
   };
 }
 
+/* Realm contract: BuyAssist(kind string) — kinds extra/undo/scout/round/
+   insurance, exact send priceUgnot; payment feeds the prize pool and
+   credits wallet+day. SubmitRanked consumes the matching credit. */
+function buildBuyAssistParams(caller, net, kind, priceUgnot) {
+  return {
+    messages: [{
+      type: '/vm.m_call',
+      value: {
+        caller: caller,
+        send: priceUgnot + 'ugnot', // exact assist price, joins the pool
+        max_deposit: CONFIG.maxDeposit,
+        pkg_path: net.realmPath,
+        func: 'BuyAssist',
+        args: [String(kind)],
+      },
+    }],
+    gasFee: CONFIG.gasFee,
+    gasWanted: CONFIG.gasWanted,
+    memo: 'Bribe the Keeper assist: ' + kind,
+    networkInfo: { chainId: net.chainId, rpcUrl: net.rpc },
+  };
+}
+
 function shareTextFor(state) {
   const keeper = E.KEEPERS[state.keeperId];
   const ending = {
@@ -209,7 +286,7 @@ function shareTextFor(state) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { CONFIG, KEEPER_UI, parseCSVLine, parseLeaderboardCSV, parsePoolInfo, formatGnot, buildSubmitParams, shareTextFor };
+  module.exports = { CONFIG, KEEPER_UI, ASSIST_FALLBACK, assistDefs, assistKindsInTranscript, formatPriceGnot, parseCSVLine, parseLeaderboardCSV, parsePoolInfo, formatGnot, buildSubmitParams, buildBuyAssistParams, shareTextFor };
 }
 
 /* ================= browser UI ================= */
@@ -227,6 +304,14 @@ if (typeof document !== 'undefined' && E) {
     connected: null,
     balance: null,
     lastFinished: null,
+    history: [],            // snapshots before each regular move (Undo fallback)
+    assistCredits: new Set(), // kinds bought this session (wallet+day credit)
+    ownedAssists: new Set(),  // bought but not yet applied (owned-unused)
+    buyingAssist: false,
+    rescuePending: false,   // thrown out, Undo rescue on offer
+    lastPoolUgnot: null,
+    refreshing: false,
+    shopSignature: '',
   };
   window.BribeKeeperApp = app; // test/debug handle
 
@@ -404,9 +489,180 @@ if (typeof document !== 'undefined' && E) {
     apply();
   })();
 
+  /* ---------- assists: state helpers ----------
+     Engine contract: state.turnLimit (8|9), state.assistsUsed[],
+     state.assistPenalty, state.insured, state.scouted;
+     E.applyToken(state,'E'|'U'|'S'|'R'|'I') mutates + event; Undo legal
+     after thrownOut; scoreBreakdown includes assistPenalty.
+     If the engine has no ASSISTS yet (parallel landing), a local fallback
+     applies the same locked semantics so guest play still works; the
+     moment E.ASSISTS exists, only the engine path runs. */
+  function cloneState(state) { return JSON.parse(JSON.stringify(state)); }
+  function ensureAssistFields(state) {
+    if (!state) return state;
+    if (typeof state.turnLimit !== 'number') state.turnLimit = E.TURNS_PER_RUN;
+    if (!Array.isArray(state.assistsUsed)) state.assistsUsed = [];
+    if (typeof state.assistPenalty !== 'number') state.assistPenalty = 0;
+    if (typeof state.insured !== 'boolean') state.insured = false;
+    if (typeof state.scouted !== 'boolean') state.scouted = false;
+    return state;
+  }
+  function turnLimitOf(state) {
+    ensureAssistFields(state);
+    return state.turnLimit || E.TURNS_PER_RUN;
+  }
+  function assistsUsedKinds(state) {
+    ensureAssistFields(state);
+    const kinds = state.assistsUsed.map(a => {
+      if (typeof a === 'string') { const d = assistDefByKind(a) || assistDefByToken(a); return d ? d.kind : a; }
+      if (a && typeof a === 'object') { const d = assistDefByKind(a.kind) || assistDefByToken(a.token); return d ? d.kind : null; }
+      return null;
+    }).filter(Boolean);
+    // tolerate engines that only record tokens
+    (state.tokens || []).forEach(t => {
+      const d = assistDefByToken(t);
+      if (d && !kinds.includes(d.kind)) kinds.push(d.kind);
+    });
+    return kinds;
+  }
+  function assistPenaltyOf(state) {
+    ensureAssistFields(state);
+    if (state.assistPenalty) return state.assistPenalty;
+    return assistsUsedKinds(state).reduce((sum, k) => sum + (assistDefByKind(k) || {}).penalty || sum, 0);
+  }
+  function regularMoveCount(state) {
+    return (state.tokens || []).filter(t => t !== 'G' && !assistDefByToken(t)).length;
+  }
+  /* Fallback finish maths (only when engine lacks assists): penalty off
+     the score, insurance keeps half the open loot when thrown out.
+     Idempotent recompute from banked/bribes/bonuses. */
+  function fallbackFinishAdjust(state) {
+    if (!state.over) return;
+    const penalty = assistPenaltyOf(state);
+    if (state.ending === 'thrownOut') {
+      state.bankedLoot = state.insured ? Math.floor(E.lootForLocks(state.locksOpened) / 2) : 0;
+      state.score = Math.max(0, state.bankedLoot - state.bribesSpent - penalty);
+    } else if (state.ending === 'grab') {
+      state.score = Math.max(0, state.bankedLoot - state.bribesSpent - penalty);
+    } else if (state.ending === 'fullClear') {
+      const unused = Math.max(0, turnLimitOf(state) - state.turnsUsed);
+      state.score = Math.max(0, state.bankedLoot - state.bribesSpent +
+        E.FULL_CLEAR_BONUS + E.UNUSED_TURN_BONUS * unused - penalty);
+    } else if (state.ending === 'lastCall') {
+      state.bankedLoot = 0; state.score = 0;
+    }
+  }
+  function fallbackAssist(state, def, hist) {
+    ensureAssistFields(state);
+    if (assistsUsedKinds(state).includes(def.kind)) throw new Error(def.name + ' already used this run');
+    if (state.over && !(def.kind === 'undo' && state.ending === 'thrownOut'))
+      throw new Error('run is already over (' + state.ending + ')');
+    const ev = { token: def.token, key: def.kind, assistKind: def.kind,
+      trustGain: 0, suspicionDelta: 0, newLocks: [], ending: null, decayApplied: 0 };
+    if (def.kind === 'extra') {
+      state.turnLimit = E.TURNS_PER_RUN + 1;
+    } else if (def.kind === 'scout') {
+      state.scouted = true;
+    } else if (def.kind === 'insurance') {
+      state.insured = true;
+    } else if (def.kind === 'round') {
+      const t0 = state.trust, s0 = state.suspicion;
+      state.trust = Math.min(100, state.trust + 8);
+      state.suspicion = Math.max(0, state.suspicion - 10);
+      ev.trustGain = state.trust - t0; ev.suspicionDelta = state.suspicion - s0;
+      while (state.locksOpened < E.LOCKS.length &&
+             state.trust >= E.LOCKS[state.locksOpened].threshold) {
+        ev.newLocks.push(state.locksOpened); state.locksOpened += 1;
+      }
+      if (state.locksOpened >= E.LOCKS.length) {
+        state.over = true; state.ending = 'fullClear'; state.bankedLoot = E.TOTAL_LOOT;
+      }
+    } else if (def.kind === 'undo') {
+      if (!hist || !hist.length) throw new Error('nothing to undo yet');
+      const snap = hist.pop();
+      const keep = {
+        tokens: (state.tokens || []).concat(def.token),
+        assistsUsed: assistsUsedKinds(state).concat(def.kind),
+        assistPenalty: assistPenaltyOf(state) + def.penalty,
+        turnLimit: Math.max(turnLimitOf(state), snap.turnLimit || E.TURNS_PER_RUN),
+        insured: !!(state.insured || snap.insured),
+        scouted: !!(state.scouted || snap.scouted),
+      };
+      Object.assign(state, cloneState(snap), keep,
+        { over: false, ending: null, bankedLoot: 0, score: null });
+      ev.ending = null;
+      return { state: state, event: ev };
+    }
+    state.tokens.push(def.token);
+    state.assistsUsed = assistsUsedKinds(state).concat(def.kind);
+    state.assistPenalty = assistPenaltyOf(state) + def.penalty;
+    if (state.over) fallbackFinishAdjust(state);
+    ev.ending = state.ending;
+    return { state: state, event: ev };
+  }
+  /* Single entry for moves + assists. Engine path when it supports
+     assists; local fallback only while E.ASSISTS is missing. */
+  function applyAnyToken(state, token, hist) {
+    ensureAssistFields(state);
+    const def = assistDefByToken(token);
+    if (def && !engineHasAssists()) return fallbackAssist(state, def, hist);
+    let bumped = false;
+    if (!engineHasAssists() && !def && token !== 'G' &&
+        state.turnsUsed >= E.TURNS_PER_RUN && turnLimitOf(state) > E.TURNS_PER_RUN) {
+      state.turnsUsed -= 1; bumped = true; // old engine hard-caps at 8; Extra bought turn 9
+    }
+    try {
+      const res = E.applyToken(state, token);
+      if (bumped) state.turnsUsed += 1;
+      if (!engineHasAssists()) fallbackFinishAdjust(state);
+      return res;
+    } catch (err) {
+      if (bumped) state.turnsUsed += 1;
+      throw err;
+    }
+  }
+  function closeRunLastCall(state) {
+    ensureAssistFields(state);
+    if (engineHasAssists() || state.turnsUsed >= E.TURNS_PER_RUN) {
+      E.closeLastCall(state);
+    } else {
+      state.over = true; state.ending = 'lastCall'; state.bankedLoot = 0; state.score = 0;
+    }
+    if (!engineHasAssists()) fallbackFinishAdjust(state);
+    return state;
+  }
+  /* Ranked-preview replay that also works pre-engine-assists. */
+  function validateAnyTranscript(keeperId, transcript) {
+    if (engineHasAssists()) return E.validateTranscript(keeperId, transcript);
+    try {
+      const tokens = String(transcript || '').split(',').map(t => t.trim()).filter(Boolean);
+      if (!tokens.length) throw new Error('empty transcript');
+      const state = ensureAssistFields(E.createRun(keeperId));
+      const hist = [];
+      tokens.forEach((t, i) => {
+        if (t === 'G' && i !== tokens.length - 1) throw new Error('G is only valid as the final token');
+        if (!assistDefByToken(t) && t !== 'G') hist.push(cloneState(state));
+        applyAnyToken(state, t, hist);
+      });
+      if (!state.over) {
+        if (state.turnsUsed < turnLimitOf(state))
+          throw new Error('run ended early without Grab, full clear, or thrown out');
+        closeRunLastCall(state);
+      }
+      return { ok: true, result: {
+        score: state.score, locksOpened: state.locksOpened,
+        fullClear: state.ending === 'fullClear', thrownOut: state.ending === 'thrownOut',
+        ending: state.ending, assistPenalty: assistPenaltyOf(state),
+        assistsUsed: assistsUsedKinds(state),
+      } };
+    } catch (e) { return { ok: false, error: e.message }; }
+  }
+
   /* ---------- run lifecycle ---------- */
   function newRun(keeperId) {
-    app.run = E.createRun(keeperId);
+    app.run = ensureAssistFields(E.createRun(keeperId));
+    app.history = [];
+    app.rescuePending = false;
     app.busy = false;
     $('#stage').classList.remove('thrown', 'cleared', 'celebrate');
     hideModal('#decision-modal'); hideModal('#result-modal');
@@ -427,8 +683,10 @@ if (typeof document !== 'undefined' && E) {
   function doMove(token) {
     if (app.busy || !app.run || app.run.over) return;
     let res;
+    const snapshot = token !== 'G' ? cloneState(app.run) : null;
     try {
-      res = E.applyToken(app.run, token);
+      res = applyAnyToken(app.run, token, app.history);
+      if (snapshot) app.history.push(snapshot);
     } catch (err) {
       toast(err.message);
       return;
@@ -457,6 +715,16 @@ if (typeof document !== 'undefined' && E) {
     eventLine(bits.join(' · '));
 
     if (app.run.over) {
+      if (app.run.ending === 'thrownOut' && undoRescueAvailable()) {
+        // Undo can rescue even after thrown out — hold the result modal.
+        app.busy = false; app.rescuePending = true;
+        $('#stage').classList.add('thrown'); react('react-slam'); Sound.slam();
+        say(ui.thrown);
+        eventLine('Thrown out! Undo (assist shop) can take back that move' +
+          (app.connected ? '' : ' — free as guest') + ', or accept the ending.');
+        render();
+        return;
+      }
       app.busy = true;
       setTimeout(() => {
         if (app.run.ending === 'thrownOut') { $('#stage').classList.add('thrown'); react('react-slam'); Sound.slam(); finishUi(ui.thrown); }
@@ -464,7 +732,7 @@ if (typeof document !== 'undefined' && E) {
       }, 800);
       return;
     }
-    if (ev.newLocks.length || app.run.turnsUsed >= E.TURNS_PER_RUN) {
+    if (ev.newLocks.length || app.run.turnsUsed >= turnLimitOf(app.run)) {
       app.busy = true;
       setTimeout(() => showDecision(ev), 800);
     }
@@ -473,27 +741,29 @@ if (typeof document !== 'undefined' && E) {
   function showDecision(ev) {
     const run = app.run;
     const loot = E.lootForLocks(run.locksOpened);
-    const lastTurn = run.turnsUsed >= E.TURNS_PER_RUN;
+    const lastTurn = run.turnsUsed >= turnLimitOf(run);
     const newest = ev.newLocks.length ? E.LOCKS[ev.newLocks[ev.newLocks.length - 1]] : null;
     $('#decision-emoji').textContent = lastTurn && !newest ? '🕯️' : '🔓';
     $('#decision-title').textContent = newest
       ? 'The ' + newest.name + ' lock clicks open!'
       : 'Last turn spent — the vault is still ajar…';
-    const bankScore = Math.max(0, loot - run.bribesSpent);
+    const bankScore = Math.max(0, loot - run.bribesSpent - assistPenaltyOf(run));
     $('#decision-text').textContent =
       'Loot open: ' + loot + ' gold. Grab & Run banks it now for a score of ' + bankScore +
       ' (after ' + run.bribesSpent + ' gold of bribes). ' +
       (lastTurn
         ? 'Pushing means last call — unbanked loot is lost.'
         : 'Pushing risks Suspicion (' + run.suspicion + '/100) for the next lock, with ' +
-          (E.TURNS_PER_RUN - run.turnsUsed) + ' turn(s) left.');
+          (turnLimitOf(run) - run.turnsUsed) + ' turn(s) left.');
     $('#decision-push').textContent = lastTurn ? '🕯️ Stay for last call' : '🎲 Push for the next lock';
+    const extraBtn = $('#decision-extra');
+    if (extraBtn) extraBtn.hidden = !(lastTurn && assistState(assistDefByKind('extra')).usable);
     showModal('#decision-modal');
   }
 
   function finishUi(keeperLine) {
     const run = app.run;
-    app.busy = false;
+    app.busy = false; app.rescuePending = false;
     app.lastFinished = run;
     say(keeperLine);
     render();
@@ -509,8 +779,10 @@ if (typeof document !== 'undefined' && E) {
     $('#result-line').textContent = {
       fullClear: 'All three locks open and the relic is yours, ' + bd.unusedTurns + ' turn(s) to spare.',
       grab: 'You slip into the night with ' + bd.bankedLoot + ' gold of loot.',
-      thrownOut: 'Suspicion hit 100. The keeper throws you out; unbanked loot stays in the vault.',
-      lastCall: 'Turn 8 ends, the candles gutter, and ' + bd.unbankedLoot + ' gold of open loot is lost.',
+      thrownOut: bd.bankedLoot > 0
+        ? 'Suspicion hit 100 — but Insurance pays out: you keep half the open loot (' + bd.bankedLoot + ' gold).'
+        : 'Suspicion hit 100. The keeper throws you out; unbanked loot stays in the vault.',
+      lastCall: 'Turn ' + turnLimitOf(run) + ' ends, the candles gutter, and ' + bd.unbankedLoot + ' gold of open loot is lost.',
     }[run.ending];
     const rows = [
       ['Banked loot', bd.bankedLoot + ' gold'],
@@ -520,6 +792,10 @@ if (typeof document !== 'undefined' && E) {
       rows.push(['Full-clear bonus', '+' + bd.fullClearBonus]);
       rows.push(['Unused turns (' + bd.unusedTurns + ' × 25)', '+' + bd.unusedTurnBonus]);
     }
+    const aPenalty = (typeof bd.assistPenalty === 'number') ? bd.assistPenalty : assistPenaltyOf(run);
+    if (aPenalty > 0) rows.push(['Assist penalty (' +
+      assistsUsedKinds(run).map(k => (assistDefByKind(k) || {}).token || k).join(', ') + ')',
+      '−' + aPenalty]);
     if (bd.unbankedLoot > 0) rows.push(['Unbanked loot lost', bd.unbankedLoot + ' gold']);
     rows.push(['Score', String(bd.score)]);
     $('#result-breakdown').innerHTML = rows.map((r, i) =>
@@ -546,6 +822,224 @@ if (typeof document !== 'undefined' && E) {
     }
   }
 
+  /* ---------- assist shop ---------- */
+  /* States: available / owned-unused / used / disabled(reason). Guest:
+     free, max 1 of each, several per run. Connected: paid via BuyAssist
+     (feeds pool), max 1 assist per run (ranked rule) — so a second assist
+     is blocked once one is used, even if the first was a free guest use
+     before connecting. */
+  function assistState(def) {
+    const run = app.run;
+    if (!run || !def) return { state: 'disabled', usable: false, reason: 'No run' };
+    const used = assistsUsedKinds(run);
+    if (used.includes(def.kind)) return { state: 'used', usable: false, reason: 'Used ✓' };
+    if (app.buyingAssist) return { state: 'disabled', usable: false, reason: 'Buying…' };
+    if (app.connected && used.length >= 1)
+      return { state: 'disabled', usable: false, reason: 'Ranked: max 1 assist' };
+    if (run.over) {
+      if (def.kind === 'undo' && run.ending === 'thrownOut' && regularMoveCount(run) > 0)
+        return app.ownedAssists.has(def.kind)
+          ? { state: 'owned', usable: true, reason: 'Owned — rescue!' }
+          : { state: 'available', usable: true, reason: 'Rescue!' };
+      return { state: 'disabled', usable: false, reason: 'Run over' };
+    }
+    if (def.kind === 'undo' && regularMoveCount(run) === 0)
+      return { state: 'disabled', usable: false, reason: 'No move to undo yet' };
+    if (app.ownedAssists.has(def.kind))
+      return { state: 'owned', usable: true, reason: 'Owned — tap to use' };
+    return { state: 'available', usable: true,
+      reason: app.connected ? 'Buy & use' : 'Guest: free to try' };
+  }
+  function undoRescueAvailable() {
+    const def = assistDefByKind('undo');
+    return !!(def && app.run && app.run.ending === 'thrownOut' && assistState(def).usable);
+  }
+  function renderAssists() {
+    const grid = $('#assist-grid');
+    if (!grid || !app.run) return;
+    const defs = assistDefs();
+    const states = defs.map(assistState);
+    const sig = JSON.stringify([!!app.connected, states.map(x => x.state + x.reason),
+      assistsUsedKinds(app.run), Array.from(app.ownedAssists), turnLimitOf(app.run)]);
+    const mode = $('#assist-mode');
+    if (mode) mode.textContent = app.connected
+      ? 'Connected — paid into the pool · max 1 ranked'
+      : 'Guest: free to try';
+    const note = $('#assist-note');
+    if (note) note.textContent = app.connected
+      ? 'Connected: clicking buys via BuyAssist first — payment feeds the prize pool. Ranked runs allow max 1 assist; each costs score.'
+      : 'Guest: free to try — max 1 of each per run, combine freely. Connect Adena for ranked: max 1 assist, paid into the pool.';
+    const rescue = $('#rescue-bar');
+    if (rescue) rescue.hidden = !(app.rescuePending && undoRescueAvailable());
+    if (sig === app.shopSignature) return;
+    app.shopSignature = sig;
+    grid.innerHTML = defs.map((d, i) => {
+      const st = states[i];
+      return '<button type="button" class="assist-btn assist-' + st.state + '" data-assist="' + d.kind + '"' +
+        (st.usable ? '' : ' disabled') +
+        ' title="' + escapeHtml(d.name + ' — ' + d.effect + ' · ' + formatPriceGnot(d.priceUgnot) +
+          ' · −' + d.penalty + ' score' + (st.usable ? '' : ' · ' + st.reason)) + '">' +
+        '<span class="assist-icon" aria-hidden="true">' + d.icon + '</span>' +
+        '<span class="assist-name">' + escapeHtml(d.name) + ' <span class="assist-token">' + d.token + '</span></span>' +
+        '<span class="assist-effect">' + escapeHtml(d.effect) + '</span>' +
+        '<span class="assist-price">' + formatPriceGnot(d.priceUgnot) + ' · −' + d.penalty + ' score</span>' +
+        '<span class="assist-state">' + escapeHtml(st.reason) + '</span></button>';
+    }).join('');
+  }
+
+  const ASSIST_LINES = {
+    extra: 'One more turn? The candles are low, but… fine, one more.',
+    undo: 'Wait — pretend that last bit never happened. I already have.',
+    scout: 'You study him like a menu. He notices. He preens anyway.',
+    round: 'A round for the house! The whole tavern cheers your name.',
+    insurance: 'Insurance papers, signed in triplicate. Very reassuring.',
+  };
+  async function doAssist(kind) {
+    const def = assistDefByKind(kind);
+    if (!def || !app.run) return;
+    const st = assistState(def);
+    if (!st.usable) { toast(def.name + ': ' + st.reason); return; }
+    if (app.connected && !app.ownedAssists.has(kind)) {
+      // Connected = ranked-intent: buy the credit FIRST, exact price.
+      const practice = app.run.keeperId !== app.todayKeeper;
+      if (!confirm('Buy & use ' + def.name + ' (' + def.token + ')?\n\n' +
+        'Effect: ' + def.effect +
+        '\nPrice: exactly ' + formatPriceGnot(def.priceUgnot) + ' — paid into the prize pool' +
+        '\nScore penalty: −' + def.penalty +
+        '\nRanked runs allow max 1 assist; the realm consumes this credit on submit.' +
+        (practice ? '\n\n⚠️ Practice keeper — this credit is for today\'s ranked run.' : '') +
+        '\nNetwork: ' + app.net.label)) return;
+      const ok = await buyAssistCredit(kind);
+      if (!ok) return;
+      app.ownedAssists.add(kind); // owned-unused until the apply below lands
+    }
+    let res;
+    try {
+      res = applyAnyToken(app.run, def.token, app.history);
+    } catch (err) {
+      toast(err.message + (app.ownedAssists.has(kind) ? ' (credit kept — tap again to use it)' : ''));
+      render();
+      return;
+    }
+    app.ownedAssists.delete(kind);
+    const ev = res.event || {};
+    Sound.coin(); Sound.blip(880, 0.12, 'triangle', 0.1);
+    if (kind === 'undo') {
+      app.rescuePending = false;
+      $('#stage').classList.remove('thrown');
+      hideModal('#result-modal');
+    }
+    say(ASSIST_LINES[kind] || def.name + '!');
+    const bits = [def.icon + ' ' + def.name + ' (−' + def.penalty + ' score)'];
+    if (kind === 'extra') bits.push('turn limit now ' + turnLimitOf(app.run));
+    if (kind === 'round') bits.push('+' + (ev.trustGain || 0) + ' Trust · ' + (ev.suspicionDelta || 0) + ' Suspicion');
+    if (kind === 'insurance') bits.push('thrown out keeps half the open loot');
+    if (kind === 'scout') bits.push('weakness revealed below');
+    if (kind === 'undo') bits.push('last move taken back');
+    if ((ev.newLocks || []).length) { bits.push('🔓 lock open!'); burstCoins(); Sound.lock(); }
+    eventLine(bits.join(' · '));
+    render();
+    if (app.run.over && app.run.ending === 'fullClear') {
+      $('#stage').classList.add('cleared', 'celebrate'); burstCoins(); Sound.fanfare();
+      setTimeout(() => finishUi(KEEPER_UI[app.run.keeperId].clear), 700);
+    }
+  }
+
+  /* BuyAssist via Adena: exact price, feeds pool, credits wallet+day.
+     Used by the shop (buy-then-apply) and the ranked panel (credit only). */
+  async function buyAssistCredit(kind) {
+    const def = assistDefByKind(kind);
+    if (!def) return false;
+    if (!app.net.realmPath) { toast('Realm not deployed on ' + app.net.label + ' yet — assists are guest-free meanwhile.'); return false; }
+    if (!app.connected) { toast('Connect Adena first to buy an assist credit.'); return false; }
+    if (app.buyingAssist) return false;
+    app.buyingAssist = true; renderAssists();
+    try {
+      await ensureNetwork();
+      const params = buildBuyAssistParams(app.connected, app.net, kind, def.priceUgnot);
+      const resp = await Promise.race([
+        window.adena.DoContract(params),
+        new Promise((_, rej) => setTimeout(() =>
+          rej(new Error('No Adena response after 90s. Do NOT re-buy blindly — the credit may have landed; check the pool/board first.')), 90000)),
+      ]);
+      if (resp && resp.status === 'success') {
+        app.assistCredits.add(kind);
+        toast('✨ ' + def.name + ' credit bought — ' + formatPriceGnot(def.priceUgnot) + ' joined the prize pool.');
+        setTimeout(() => refreshBoard({ quiet: true }), 2500);
+        return true;
+      }
+      const raw = resp && resp.data && (resp.data.log || resp.data.error);
+      toast('BuyAssist failed: ' + (raw ? String(raw).slice(0, 240) : (resp && (resp.message || resp.type)) || 'unknown error'));
+      return false;
+    } catch (err) {
+      toast(err.message);
+      return false;
+    } finally {
+      app.buyingAssist = false;
+      updateRankedPreview();
+      render();
+    }
+  }
+
+  /* ---------- scout panel ---------- */
+  function scoutPreviewRows(run) {
+    if (typeof E.previewMoves === 'function') {
+      try {
+        const rows = E.previewMoves(cloneState(run));
+        if (Array.isArray(rows) && rows.length && rows[0] && typeof rows[0].token === 'string')
+          return rows.map(r => ({ token: r.token, trustGain: r.trustGain, suspicionDelta: r.suspicionDelta,
+            newLocks: r.newLocks || [], ending: r.ending || null, error: r.error || null }));
+      } catch (e) { /* fall through to clone preview */ }
+    }
+    return ['L', 'F', 'B10', 'B25', 'B50', 'X', 'N', 'T'].map(token => {
+      const clone = cloneState(run);
+      try {
+        const ev = applyAnyToken(clone, token, []).event;
+        return { token: token, trustGain: ev.trustGain, suspicionDelta: ev.suspicionDelta,
+          newLocks: ev.newLocks || [], ending: clone.ending, error: null };
+      } catch (err) {
+        return { token: token, error: err.message };
+      }
+    });
+  }
+  function renderScout() {
+    const panel = $('#scout-panel');
+    if (!panel || !app.run) return;
+    const run = app.run;
+    if (!run.scouted) { panel.hidden = true; panel.innerHTML = ''; return; }
+    panel.hidden = false;
+    const keeper = E.KEEPERS[run.keeperId];
+    const table = E.MOVES.map((m, i) => ({
+      name: m.name, trust: keeper.trust[i], suspicion: keeper.suspicion[i],
+    }));
+    const best = table.slice().sort((a, b) => b.trust - a.trust || a.suspicion - b.suspicion)[0];
+    const worst = table.slice().sort((a, b) => a.trust - b.trust || b.suspicion - a.suspicion)[0];
+    const fmt = r => r.name + ' (+' + r.trust + ' Trust, ' +
+      (r.suspicion >= 0 ? '+' : '') + r.suspicion + ' Suspicion)';
+    let html = '<h3>🔭 Scout report — ' + escapeHtml(keeper.name) + '</h3>' +
+      '<p>Weak to <b>' + escapeHtml(fmt(best)) + '</b> · shrugs off <b>' + escapeHtml(fmt(worst)) + '</b>.</p>' +
+      '<table class="scout-table"><thead><tr><th>Move</th><th>Trust</th><th>Suspicion</th></tr></thead><tbody>' +
+      table.map(r => '<tr' + (r === best ? ' class="scout-best"' : r === worst ? ' class="scout-worst"' : '') +
+        '><td>' + escapeHtml(r.name) + (r.name === 'Bribe' ? ' (25g)' : '') + '</td><td>+' + r.trust +
+        '</td><td>' + (r.suspicion >= 0 ? '+' : '') + r.suspicion + '</td></tr>').join('') +
+      '</tbody></table>';
+    if (run.over) {
+      html += '<p class="small muted">Run over — no next move to preview.</p>';
+    } else if (run.turnsUsed >= turnLimitOf(run)) {
+      html += '<p class="small muted">No turns left — Grab &amp; Run or last call.</p>';
+    } else {
+      const labels = { L: 'Listen', F: 'Flatter', B10: 'Bribe 10', B25: 'Bribe 25', B50: 'Bribe 50', X: 'Bluff', N: 'Name-drop', T: 'Threaten', G: 'Grab & Run' };
+      html += '<p class="scout-preview-title">Next move, exactly:</p><ul class="scout-preview">' +
+        scoutPreviewRows(run).map(r => '<li><b>' + escapeHtml(labels[r.token] || r.token) + '</b> ' +
+          (r.error ? '<span class="muted">' + escapeHtml(r.error) + '</span>'
+            : '+' + r.trustGain + ' Trust · ' + (r.suspicionDelta >= 0 ? '+' : '') + r.suspicionDelta + ' Suspicion' +
+              (r.newLocks.length ? ' · 🔓 lock!' : '') +
+              (r.ending === 'thrownOut' ? ' · 🚪 thrown out!' : r.ending === 'fullClear' ? ' · 🏆 full clear!' : '')) +
+          '</li>').join('') + '</ul>';
+    }
+    panel.innerHTML = html;
+  }
+
   /* ---------- rendering ---------- */
   function render() {
     const run = app.run;
@@ -557,8 +1051,7 @@ if (typeof document !== 'undefined' && E) {
     $('#keeper-name').textContent = keeper.name + ' · ' + ui.epithet;
     $('#keeper-plate').firstChild.textContent =
       (run.keeperId === app.todayKeeper ? 'Keeper of the day: ' : 'Practice vs: ');
-    $('#turn-label').textContent =
-      (run.over ? run.turnsUsed : Math.min(run.turnsUsed + 1, E.TURNS_PER_RUN)) + '/' + E.TURNS_PER_RUN;
+    $('#turn-label').textContent = run.turnsUsed + '/' + turnLimitOf(run);
     $('#trust-fill').style.width = run.trust + '%';
     $('#suspicion-fill').style.width = run.suspicion + '%';
     $('#trust-num').textContent = run.trust;
@@ -602,6 +1095,8 @@ if (typeof document !== 'undefined' && E) {
     $('#practice-note').textContent = run.keeperId === app.todayKeeper
       ? 'today’s keeper — ranked-eligible run'
       : 'practice only — switch back to today’s keeper for ranked';
+    renderAssists();
+    renderScout();
   }
 
   function showModal(sel) { $(sel).hidden = false; }
@@ -635,7 +1130,8 @@ if (typeof document !== 'undefined' && E) {
   function parseTypedValue(text) {
     const t = String(text || '').trim();
     let m = t.match(/^\(\s*"((?:[^"\\]|\\.)*)"\s+string\s*\)$/s);
-    if (m) return m[1].replace(/\\(.)/g, '$1');
+    if (m) return m[1].replace(/\\(n|t|r|"|'|\\|.)/g, (whole, c) =>
+      ({ n: '\n', t: '\t', r: '\r' })[c] || c); // qeval escapes CSV newlines as \n
     m = t.match(/^\(\s*(-?\d+)\s+(?:int64|int|uint64)\s*\)$/);
     if (m) return parseInt(m[1], 10);
     return t;
@@ -652,22 +1148,64 @@ if (typeof document !== 'undefined' && E) {
     { id: 0, name: 'demo-guest', isAgent: false, keeperId: 3, transcript: 'X,X,G', score: 100, locks: 1, fullClear: false, demo: true },
   ];
 
+  function assistBadge(r) {
+    if (!r.assistKind) return '';
+    const d = assistDefByKind(r.assistKind);
+    const label = d ? (d.icon + ' ' + d.name) : r.assistKind;
+    return ' <span class="assist-badge" title="Assist used: ' + escapeHtml(label) +
+      (r.assistPenalty ? ' (−' + r.assistPenalty + ' score)' : '') + '">' +
+      escapeHtml(d ? d.token : r.assistKind) + '</span>';
+  }
+  function renderRecentEntries(rows) {
+    const host = $('#recent-entries');
+    if (!host) return;
+    const recent = rows.filter(r => !r.demo && r.id > 0)
+      .slice().sort((a, b) => b.id - a.id).slice(0, 5);
+    host.innerHTML = recent.length
+      ? '<h3>🕯️ Latest entries</h3><ul>' + recent.map(r =>
+          '<li><b>' + escapeHtml(r.name || r.addr || '?') + '</b>' + (r.isAgent ? ' 🤖' : '') +
+          assistBadge(r) + ' — ' + r.score + ' pts · ' + r.locks + '/3 locks' +
+          (r.fullClear ? ' 🏆' : r.thrownOut ? ' 🚪' : '') + '</li>').join('') + '</ul>'
+      : '';
+  }
   function renderBoard(rows, statusText) {
     $('#board-status').textContent = statusText;
     $('#board-body').innerHTML = rows.length ? rows.map((r, i) =>
       '<tr' + (r.demo ? ' class="demo-row"' : '') + '><td>' + (i + 1) + '</td><td>' +
       escapeHtml(r.name || r.addr || '?') + (r.isAgent ? ' <span class="agent-mark" title="agent">🤖</span>' : '') +
+      assistBadge(r) +
       (r.demo ? ' (demo)' : '') + '</td><td><strong>' + r.score + '</strong></td><td>' +
       r.locks + '/3' + (r.fullClear ? ' 🏆' : '') + '</td><td>' +
       (E.KEEPERS[r.keeperId] ? E.KEEPERS[r.keeperId].name : r.keeperId) +
       '</td><td class="tx">' + escapeHtml(r.transcript) + '</td></tr>').join('')
       : '<tr><td colspan="6">No ranked entries this epoch yet — be the first full clear.</td></tr>';
+    renderRecentEntries(rows);
+  }
+  /* Pool ticker pulse (transform/opacity only) when the value changes. */
+  function setPoolDisplay(poolUgnot, raw) {
+    $('#pool-amount').textContent = formatGnot(poolUgnot);
+    $('#pool-note').textContent = raw ? ('Pool: ' + raw) : '';
+    if (poolUgnot !== null && app.lastPoolUgnot !== null && poolUgnot !== app.lastPoolUgnot && !reducedMotion) {
+      const cell = $('#pool-cell');
+      if (cell) {
+        cell.classList.remove('pool-pulse'); void cell.offsetWidth;
+        cell.classList.add('pool-pulse');
+        setTimeout(() => cell.classList.remove('pool-pulse'), 950);
+      }
+    }
+    if (poolUgnot !== null) app.lastPoolUgnot = poolUgnot;
   }
   function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
-  async function refreshBoard() {
+  async function refreshBoard(opts) {
+    const quiet = !!(opts && opts.quiet);
+    if (app.refreshing) return;
+    app.refreshing = true;
+    try { await refreshBoardInner(quiet); } finally { app.refreshing = false; }
+  }
+  async function refreshBoardInner(quiet) {
     $('#net-onyx').classList.toggle('selected', app.net.key === 'onyx');
     $('#net-mainnet').classList.toggle('selected', app.net.key === 'mainnet');
     if (!app.net.realmPath) {
@@ -679,7 +1217,7 @@ if (typeof document !== 'undefined' && E) {
       updateRankedAvailability();
       return;
     }
-    $('#board-status').textContent = 'Reading ' + app.net.label + '…';
+    if (!quiet) $('#board-status').textContent = 'Reading ' + app.net.label + '…';
     try {
       const status = await rpcCall('status', {});
       const height = parseInt(status.sync_info.latest_block_height, 10);
@@ -690,22 +1228,23 @@ if (typeof document !== 'undefined' && E) {
       const csv = await qeval('LeaderboardCSV(' + epoch + ')');
       const keeperToday = await qeval('KeeperToday()');
       const pool = parsePoolInfo(poolRaw);
-      $('#pool-amount').textContent = formatGnot(pool.poolUgnot);
-      $('#pool-note').textContent = pool.raw ? ('Pool: ' + pool.raw) : '';
+      setPoolDisplay(pool.poolUgnot, pool.raw);
       if (typeof keeperToday === 'number' && E.KEEPERS[keeperToday]) {
         app.chainKeeper = keeperToday;
         if (app.todayKeeper !== keeperToday) {
           app.todayKeeper = keeperToday;
-          if (app.run && app.run.turnsUsed === 0 && !app.run.over) newRun(keeperToday);
+          if (app.run && app.run.turnsUsed === 0 && !(app.run.tokens || []).length && !app.run.over) newRun(keeperToday); // tokens check: assists used at 0 moves must not be wiped
           else render();
         }
       }
       renderBoard(parseLeaderboardCSV(csv),
         'Live from ' + app.net.realmPath + ' on ' + app.net.label + ' (height ' + height + ').');
     } catch (err) {
-      renderBoard([], 'Could not read the realm on ' + app.net.label + ': ' + err.message +
-        ' Guest play is unaffected.');
-      $('#pool-amount').textContent = '— GNOT';
+      if (!quiet) {
+        renderBoard([], 'Could not read the realm on ' + app.net.label + ': ' + err.message +
+          ' Guest play is unaffected.');
+        $('#pool-amount').textContent = '— GNOT';
+      } // quiet poll failure: keep last good board/pool on screen
     }
     updateRankedAvailability();
   }
@@ -719,6 +1258,13 @@ if (typeof document !== 'undefined' && E) {
       $('#ranked-status').textContent =
         'Ranked submit activates once the realm is deployed and CONFIG.realmPath is set for ' +
         app.net.label + '. Your transcript is ready to copy meanwhile.';
+    } else if (assistKindsInTranscript($('#ranked-transcript').value).length > 1) {
+      btn.disabled = true;
+      btn.textContent = 'Submit ranked (blocked: >1 assist)';
+      $('#ranked-status').textContent =
+        '🚫 Ranked runs allow max 1 assist — this transcript has ' +
+        assistKindsInTranscript($('#ranked-transcript').value).length +
+        '. Guest multi-assist runs cannot be submitted ranked; play a fresh run with at most one assist.';
     } else {
       btn.disabled = !app.connected;
       btn.textContent = 'Submit ranked (0.05 GNOT)';
@@ -732,16 +1278,50 @@ if (typeof document !== 'undefined' && E) {
   function updateRankedPreview() {
     const t = $('#ranked-transcript').value.trim();
     const el = $('#ranked-preview');
+    const kinds = assistKindsInTranscript(t);
+    const row = $('#ranked-assist-row');
+    const rowText = $('#ranked-assist-text');
+    const buyBtn = $('#buy-credit-btn');
+    if (row) {
+      if (kinds.length > 1) {
+        row.hidden = false;
+        rowText.textContent = '🚫 ' + kinds.length + ' assists in this transcript — ranked allows max 1. ' +
+          'This run stays a guest run; submit a fresh run with at most one assist.';
+        if (buyBtn) buyBtn.hidden = true;
+      } else if (kinds.length === 1 && !app.assistCredits.has(kinds[0])) {
+        const d = assistDefByKind(kinds[0]);
+        row.hidden = false;
+        rowText.textContent = '✨ This transcript uses ' + d.name + ' (' + d.token + '). Ranked submit ' +
+          'consumes a matching same-day credit — buy it first (' + formatPriceGnot(d.priceUgnot) +
+          ' into the pool, −' + d.penalty + ' score already in the replay).';
+        if (buyBtn) {
+          buyBtn.hidden = false;
+          buyBtn.disabled = app.buyingAssist;
+          buyBtn.textContent = 'Buy matching assist credit (' + formatPriceGnot(d.priceUgnot) + ')';
+          buyBtn.dataset.kind = kinds[0];
+        }
+      } else if (kinds.length === 1) {
+        row.hidden = false;
+        rowText.textContent = '✨ Assist credit for ' + assistDefByKind(kinds[0]).name +
+          ' bought this session — the realm will consume it on submit.';
+        if (buyBtn) buyBtn.hidden = true;
+      } else {
+        row.hidden = true;
+      }
+    }
     if (!t) { el.textContent = ''; return; }
-    const v = E.validateTranscript(app.todayKeeper, t);
+    const v = validateAnyTranscript(app.todayKeeper, t);
     if (!v.ok) {
       el.textContent = '⚠️ This transcript does not replay cleanly vs today’s keeper (' +
         E.KEEPERS[app.todayKeeper].name + '): ' + v.error;
       return;
     }
+    const pen = (typeof v.result.assistPenalty === 'number') ? v.result.assistPenalty : 0;
     el.textContent = 'Replay vs today’s keeper (' + E.KEEPERS[app.todayKeeper].name + '): score ' +
       v.result.score + ', ' + v.result.locksOpened + '/3 locks' +
-      (v.result.fullClear ? ', full clear 🏆' : '') + '. The realm will record exactly this.';
+      (v.result.fullClear ? ', full clear 🏆' : '') +
+      (pen ? ', incl. −' + pen + ' assist penalty' : '') +
+      '. The realm will record exactly this.';
   }
 
   async function ensureNetwork() {
@@ -791,6 +1371,7 @@ if (typeof document !== 'undefined' && E) {
         if (a.On) a.On('changedAccount', async () => {
           const x = await a.GetAccount();
           if (x.status === 'success') {
+            if (x.data.address !== app.connected) { app.assistCredits.clear(); app.ownedAssists.clear(); }
             app.connected = x.data.address; app.balance = x.data.coins;
             $('#wallet-info').textContent = app.connected.slice(0, 10) + '…' +
               (app.balance ? ' · ' + app.balance : '');
@@ -802,6 +1383,7 @@ if (typeof document !== 'undefined' && E) {
       if (!silent) toast('Adena connect failed: ' + (e.message || e));
     }
     updateRankedAvailability();
+    render(); // shop flips guest -> connected states
   }
 
   async function submitRanked() {
@@ -810,11 +1392,22 @@ if (typeof document !== 'undefined' && E) {
     const transcript = $('#ranked-transcript').value.trim();
     const name = $('#ranked-name').value.trim().slice(0, 24);
     const isAgent = $('#ranked-agent').checked;
-    const v = E.validateTranscript(app.todayKeeper, transcript);
+    const kinds = assistKindsInTranscript(transcript);
+    if (kinds.length > 1) {
+      $('#ranked-status').textContent = '🚫 Blocked: ranked runs allow max 1 assist; this transcript has ' +
+        kinds.length + '. Play a fresh run with at most one assist.';
+      toast('Ranked blocked: max 1 assist per ranked run.');
+      return;
+    }
+    const v = validateAnyTranscript(app.todayKeeper, transcript);
     if (!v.ok) { toast('Transcript does not replay vs today’s keeper: ' + v.error); return; }
     if (!confirm('Submit ranked run?\n\nTranscript: ' + transcript +
       '\nExpected score: ' + v.result.score +
       '\nStake: exactly 0.05 GNOT (joins the prize pool)' +
+      (kinds.length === 1 && !app.assistCredits.has(kinds[0])
+        ? '\n⚠️ No ' + assistDefByKind(kinds[0]).name + ' credit bought this session — the realm will ' +
+          'reject unless this wallet already holds one today. Buy the matching credit first if unsure.'
+        : '') +
       '\nNetwork: ' + app.net.label + '\nOne ranked attempt per wallet per day.')) return;
 
     const btn = $('#submit-ranked-btn');
@@ -871,6 +1464,35 @@ if (typeof document !== 'undefined' && E) {
       render();
     }));
     $('#grab-btn').addEventListener('click', () => doMove('G'));
+    const assistGrid = $('#assist-grid');
+    if (assistGrid) assistGrid.addEventListener('click', (e) => {
+      const btn = e.target.closest ? e.target.closest('[data-assist]') : null;
+      if (btn && !btn.disabled) doAssist(btn.dataset.assist);
+    });
+    const rescueUndo = $('#rescue-undo-btn');
+    if (rescueUndo) rescueUndo.addEventListener('click', () => doAssist('undo'));
+    const rescueAccept = $('#rescue-accept-btn');
+    if (rescueAccept) rescueAccept.addEventListener('click', () => {
+      app.rescuePending = false;
+      finishUi(KEEPER_UI[app.run.keeperId].thrown);
+    });
+    const decisionExtra = $('#decision-extra');
+    if (decisionExtra) decisionExtra.addEventListener('click', () => {
+      hideModal('#decision-modal'); app.busy = false;
+      doAssist('extra');
+    });
+    const buyCredit = $('#buy-credit-btn');
+    if (buyCredit) buyCredit.addEventListener('click', async () => {
+      const kind = buyCredit.dataset.kind;
+      if (!kind) return;
+      if (!app.connected) { toast('Connect Adena first, then buy the assist credit.'); return; }
+      const d = assistDefByKind(kind);
+      if (!confirm('Buy ' + d.name + ' assist credit?\n\nPrice: exactly ' + formatPriceGnot(d.priceUgnot) +
+        ' — paid into the prize pool.\nThe realm credits this wallet for today and consumes it when ' +
+        'you submit the matching ranked transcript (max 1 assist ranked, −' + d.penalty + ' score).' +
+        '\nNetwork: ' + app.net.label)) return;
+      await buyAssistCredit(kind);
+    });
     $('#new-run-btn').addEventListener('click', () => newRun(app.run.keeperId));
 
     $('#decision-grab').addEventListener('click', () => {
@@ -878,8 +1500,8 @@ if (typeof document !== 'undefined' && E) {
     });
     $('#decision-push').addEventListener('click', () => {
       hideModal('#decision-modal'); app.busy = false;
-      if (app.run.turnsUsed >= E.TURNS_PER_RUN && !app.run.over) {
-        E.closeLastCall(app.run);
+      if (app.run.turnsUsed >= turnLimitOf(app.run) && !app.run.over) {
+        closeRunLastCall(app.run);
         $('#stage').classList.add('thrown');
         finishUi(KEEPER_UI[app.run.keeperId].lastcall);
       } else {
@@ -914,16 +1536,22 @@ if (typeof document !== 'undefined' && E) {
     $('#board-refresh').addEventListener('click', refreshBoard);
     $('#connect-btn').addEventListener('click', () => connectAdena(false));
     $('#submit-ranked-btn').addEventListener('click', submitRanked);
-    $('#ranked-transcript').addEventListener('input', updateRankedPreview);
+    $('#ranked-transcript').addEventListener('input', () => { updateRankedPreview(); updateRankedAvailability(); });
 
     newRun(app.todayKeeper);
     refreshBoard();
     connectAdena(true); // silent reconnect if the site is already trusted
+    setInterval(() => {
+      const guide = document.getElementById('view-guide');
+      if (document.hidden || (guide && !guide.hidden)) return; // paused: hidden / Guide tab
+      refreshBoard({ quiet: true }); // sequential qeval inside; in-flight guard prevents bursts
+    }, 30000);
   }
 
   async function switchNetwork(key) {
     if (app.net.key === key) return;
     app.net = CONFIG.networks[key];
+    app.assistCredits.clear(); app.ownedAssists.clear(); app.lastPoolUgnot = null;
     refreshBoard();
     if (app.connected) await ensureNetwork();
   }
@@ -934,6 +1562,7 @@ if (typeof document !== 'undefined' && E) {
 
 /* ===== Play / Guide tabs ===== */
 (function () {
+  if (typeof document === 'undefined') return; // Node tests require() this file
   function show(view) {
     var play = document.getElementById('view-play');
     var guide = document.getElementById('view-guide');

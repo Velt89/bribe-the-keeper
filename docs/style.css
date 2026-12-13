@@ -428,3 +428,47 @@ body{background:
 
 /* perf: pause ambience when offscreen / guide / hidden */
 body.ambience-paused .mote,body.ambience-paused .fire-glow,body.ambience-paused .flame,body.ambience-paused .patrons .mug,body.ambience-paused .stage img{animation-play-state:paused!important}
+
+/* ===== ASSIST SHOP (transform/opacity animation only) ===== */
+.assist-shop{margin-top:12px;background:linear-gradient(180deg,rgba(84,53,26,.65),rgba(43,26,14,.65));border:2px solid rgba(176,138,74,.55);border-radius:20px;padding:12px}
+.assist-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.assist-head h2{margin:0;font-size:1.08rem;color:var(--gold-bright)}
+.assist-mode{font-size:.8rem;font-weight:bold;color:#b8ec96;border:2px solid var(--trust);border-radius:999px;padding:3px 10px;background:rgba(88,182,46,.16)}
+.assist-note{margin:6px 0 10px;font-size:.82rem;opacity:.85;line-height:1.4}
+.assist-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.assist-btn{display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center;background:linear-gradient(180deg,var(--parchment),var(--parchment-2));color:var(--ink);border:3px solid var(--brass);border-radius:14px;padding:9px 4px 8px;box-shadow:0 4px 10px rgba(0,0,0,.4);transition:transform .12s,opacity .12s;min-height:118px}
+.assist-btn:hover:not(:disabled){transform:translateY(-2px)}
+.assist-btn:active:not(:disabled){transform:translateY(1px) scale(.98)}
+.assist-icon{font-size:1.35rem;line-height:1.1}
+.assist-name{font-weight:bold;font-size:.8rem;line-height:1.2}
+.assist-token{background:#6b4423;color:var(--parchment);border-radius:5px;padding:0 5px;font-size:.72rem}
+.assist-effect{font-size:.64rem;line-height:1.25;opacity:.78}
+.assist-price{font-size:.68rem;font-weight:bold;color:#8a5a12}
+.assist-state{font-size:.64rem;font-weight:bold;color:var(--trust-dark)}
+.assist-owned{border-color:var(--trust);box-shadow:0 0 12px rgba(88,182,46,.55)}
+.assist-used{opacity:.55}
+.assist-used .assist-state{color:#6b4423}
+.assist-disabled .assist-state{color:var(--suspicion-dark)}
+.rescue-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;background:rgba(214,58,46,.18);border:2px solid var(--suspicion);border-radius:14px;padding:10px 12px;font-size:.92rem}
+.scout-panel{margin-top:10px;background:rgba(20,10,4,.55);border:2px solid rgba(176,138,74,.6);border-radius:14px;padding:12px 14px;font-size:.9rem;line-height:1.45}
+.scout-panel h3{margin:0 0 6px;color:var(--gold-bright);font-size:1rem}
+.scout-panel p{margin:4px 0}
+.scout-table{width:100%;border-collapse:collapse;margin:8px 0;font-size:.86rem}
+.scout-table th,.scout-table td{padding:4px 8px;text-align:left;border-bottom:1px solid rgba(176,138,74,.3)}
+.scout-table th{color:var(--gold-bright)}
+.scout-best{color:#b8ec96;font-weight:bold}
+.scout-worst{color:#ff8a7a}
+.scout-preview-title{font-weight:bold;color:var(--gold-bright)}
+.scout-preview{margin:4px 0 0;padding-left:1.2em}
+.ranked-assist-row{margin:8px 0;background:rgba(88,182,46,.14);border:2px solid rgba(88,182,46,.6);border-radius:14px;padding:10px 12px}
+.ranked-assist-row p{margin:0 0 8px}
+.assist-badge{display:inline-block;background:linear-gradient(180deg,var(--gold-bright),#c98a12);color:#4a2c04;border:1px solid #8a5a12;border-radius:6px;padding:0 6px;font-size:.72rem;font-weight:bold;vertical-align:1px}
+.recent-entries{margin:10px 0}
+.recent-entries h3{margin:0 0 6px;font-size:.95rem;color:var(--gold-bright)}
+.recent-entries ul{margin:0;padding-left:1.2em;line-height:1.55;font-size:.9rem}
+#pool-cell{will-change:transform}
+#pool-cell.pool-pulse{animation:pool-pulse .9s ease-out}
+@keyframes pool-pulse{0%{transform:scale(1)}30%{transform:scale(1.14)}60%{transform:scale(1.05)}100%{transform:scale(1)}}
+@media (max-width:480px){.assist-grid{grid-template-columns:repeat(3,1fr)}.assist-btn{min-height:108px}}
+@media (prefers-reduced-motion:reduce){.assist-btn{transition:none}#pool-cell.pool-pulse{animation:none}}
+.rescue-bar[hidden],.scout-panel[hidden],.ranked-assist-row[hidden]{display:none!important}

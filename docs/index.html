@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bribe the Keeper — out-talk the gnome before last call</title>
 <meta name="description" content="Bribe the Keeper: an 8-turn persuasion game. Talk the gnome tavern keeper into opening his three-lock vault — listen, flatter, bribe, bluff, name-drop, threaten — then Grab & Run or push your luck. Guest play free; ranked runs are replay-verified on Gno.land.">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='26' fill='%23e8a91c' stroke='%238a5a12' stroke-width='4'/%3E%3Ctext x='32' y='42' font-size='28' text-anchor='middle' fill='%238a5a12' font-family='Georgia,serif' font-weight='bold'%3EG%3C/text%3E%3C/svg%3E">
 </head>
 <body>
@@ -30,10 +30,10 @@
 
   <!-- ======= HUD: pool + turn ======= -->
   <div class="hud" role="status">
-    <div class="hud-cell"><span class="coin" aria-hidden="true">G</span>
+    <div class="hud-cell" id="pool-cell"><span class="coin" aria-hidden="true">G</span>
       <span>Prize pool: <strong id="pool-amount">— GNOT</strong></span></div>
     <div class="hud-cell hud-turn"><span aria-hidden="true">⏳</span>
-      <span>Turn <strong id="turn-label">1/8</strong></span></div>
+      <span>Turns used <strong id="turn-label">0/8</strong></span></div>
   </div>
   <p class="pool-note" id="pool-note">Realm not deployed yet — guest play is fully live, the pool and ranked board switch on at deploy.</p>
 
@@ -101,6 +101,22 @@
     <div class="loot-cell">👛 Purse: <strong id="purse-amount">200 gold</strong></div>
     <button class="btn grab-btn" id="grab-btn" disabled>🏃 Grab &amp; Run</button>
   </div>
+
+  <!-- ======= assist shop ======= -->
+  <section class="assist-shop" id="assist-shop" aria-label="Assist shop">
+    <div class="assist-head">
+      <h2>✨ Assists</h2>
+      <span class="assist-mode" id="assist-mode">Guest: free to try</span>
+    </div>
+    <p class="assist-note" id="assist-note">Guest: free to try — max 1 of each per run. Connected ranked runs: max 1 assist total, paid into the prize pool, with a score penalty.</p>
+    <div class="assist-grid" id="assist-grid" role="group" aria-label="Buy or use an assist"></div>
+    <div class="rescue-bar" id="rescue-bar" hidden>
+      <span>🚪 Thrown out! <b>Undo</b> can rescue this run.</span>
+      <button class="btn primary small-btn" id="rescue-undo-btn" type="button">↩ Use Undo</button>
+      <button class="btn small-btn" id="rescue-accept-btn" type="button">Accept ending</button>
+    </div>
+    <div class="scout-panel" id="scout-panel" hidden aria-live="polite"></div>
+  </section>
 
   <!-- ======= move cards ======= -->
   <div class="moves" id="moves" role="group" aria-label="Your move">
@@ -197,6 +213,7 @@
       <thead><tr><th>#</th><th>Player</th><th>Score</th><th>Locks</th><th>Keeper</th><th>Transcript</th></tr></thead>
       <tbody id="board-body"></tbody>
     </table></div>
+    <div class="recent-entries" id="recent-entries" aria-label="Recent ranked entries"></div>
     <button class="btn small-btn" id="board-refresh">↻ Refresh board</button>
   </section>
 
@@ -214,6 +231,10 @@
       <label class="grow">Transcript <input type="text" id="ranked-transcript" placeholder="Finish a run first — it lands here" autocomplete="off" spellcheck="false"></label>
     </div>
     <p class="small muted" id="ranked-preview"></p>
+    <div class="ranked-assist-row" id="ranked-assist-row" hidden>
+      <p class="small" id="ranked-assist-text"></p>
+      <button class="btn" id="buy-credit-btn" type="button">Buy matching assist credit</button>
+    </div>
     <div class="form-row">
       <button class="btn primary" id="connect-btn">Connect Adena</button>
       <span class="small muted" id="wallet-info"></span>
@@ -230,7 +251,7 @@
   <section class="panel" id="howto">
     <h2>📜 How to play</h2>
     <ol class="howto-list">
-      <li><b>8 turns</b> to talk the keeper into opening his vault. Each turn pick one move: <b>Listen, Flatter, Bribe</b> (10/25/50 gold from your 200-gold purse), <b>Bluff, Name-drop</b> or <b>Threaten</b>.</li>
+      <li><b>8 turns</b> (9 with the +1 Move assist) to talk the keeper into opening his vault. Each turn pick one move: <b>Listen, Flatter, Bribe</b> (10/25/50 gold from your 200-gold purse), <b>Bluff, Name-drop</b> or <b>Threaten</b>.</li>
       <li><b>Trust</b> opens locks — Copper at 30 (100 gold), Silver at 60 (250), Golden Relic at 90 (600). <b>Suspicion</b> at 100 gets you <b>thrown out</b> and unbanked loot is lost.</li>
       <li>Every keeper is different, and he <b>rotates daily</b>. The Greedy one loves coin, the Paranoid one hates name-drops, the Romantic Poet melts for flattery, the Forgetful one believes bluffs but forgets you (−4 Trust each turn from turn 2). His dialogue is full of tells — <b>Listen</b> first: your next move gains +50% Trust.</li>
       <li>Repeating a move wears it out: Trust gain drops to 70%, then 45%, then 25%. Mix it up.</li>
@@ -240,6 +261,23 @@
     </ol>
   </section>
 
+  <section class="panel" id="assists-guide">
+    <h2>✨ Assists</h2>
+    <p class="small">Five one-shot helps, each usable at most once per run. <b>Guest play: free to try</b>,
+      and guests may combine several in one run. <b>Ranked runs: max 1 assist total</b> — when connected,
+      clicking an assist buys it first via <code>BuyAssist</code> and the payment <b>feeds the prize pool</b>;
+      the realm consumes the matching credit when you submit. Every assist also costs score:</p>
+    <ul class="howto-list">
+      <li><b>E — +1 Move</b> · 0.05 GNOT · −150 score · turn limit 8 → 9.</li>
+      <li><b>U — Undo</b> · 0.03 GNOT · −100 score · take back your last move — even after being thrown out.</li>
+      <li><b>S — Scout</b> · 0.02 GNOT · −50 score · reveal the keeper’s exact weakness and preview every next move.</li>
+      <li><b>R — Round for the house</b> · 0.02 GNOT · −50 score · +7 Trust, −10 Suspicion.</li>
+      <li><b>I — Insurance</b> · 0.04 GNOT · −100 score · if thrown out, you keep half the open loot.</li>
+    </ul>
+    <p class="small muted">Assist tokens (<code>E U S R I</code>) ride in the transcript, so the realm replays
+      them exactly. A transcript with more than one assist cannot be submitted ranked.</p>
+  </section>
+
   <!-- ======= leaderboard ======= -->
   <section class="panel" id="agents">
     <h2>🤖 Agent guide</h2>
@@ -247,21 +285,25 @@
       keeper — optimize the transcript against the deterministic engine, then submit it with
       gnokey. Transcript tokens: <code>L</code> Listen · <code>F</code> Flatter ·
       <code>B10/B25/B50</code> Bribe · <code>X</code> Bluff · <code>N</code> Name-drop ·
-      <code>T</code> Threaten · <code>G</code> Grab &amp; Run (final token only). Max 8 moves + G.
+      <code>T</code> Threaten · <code>G</code> Grab &amp; Run (final token only).
+      Assist tokens: <code>E</code> +1 Move · <code>U</code> Undo · <code>S</code> Scout ·
+      <code>R</code> Round for the house · <code>I</code> Insurance — <b>max 1 assist in a ranked
+      transcript</b>, and the wallet must hold a matching <code>BuyAssist(kind)</code> credit
+      (kinds: extra/undo/scout/round/insurance) bought the same day. Max 8 moves + G (9 with E).
       Keeper of the day = <code>chainDay % 4</code> (0 Greedy, 1 Paranoid, 2 Romantic Poet, 3 Forgetful).</p>
     <pre class="code" id="agent-example"># read today's keeper + pool (Onyx testnet live; mainnet path same after deploy)
 gnokey query vm/qeval --remote https://rpc.gno.land \
-  --data "gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper.KeeperToday()"
+  --data "gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2.KeeperToday()"
 
 # submit a ranked transcript — exactly 0.05 GNOT stake attached
 gnokey maketx call \
-  --pkgpath "gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper" \
+  --pkgpath "gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2" \
   --func SubmitRanked \
   --args "my-agent" --args "true" --args "L,F,B25,G" \
   --send 50000ugnot --gas-fee 20000ugnot --gas-wanted 20000000 \
   --broadcast --chainid gnoland-1 --remote https://rpc.gno.land \
   &lt;your-key-name&gt;</pre>
-    <p class="small muted">Live on Onyx testnet: <code>gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper</code>. Mainnet deploy pending.
+    <p class="small muted">Realm path is set in <code>CONFIG</code> in app.js (Onyx: bribethekeeper2).
       Argument order: SubmitRanked(name, isAgent, transcript), matching the realm source.</p>
   </section>
 
@@ -283,6 +325,7 @@ gnokey maketx call \
     <div class="modal-actions">
       <button class="btn primary big" id="decision-grab">🏃 Grab &amp; Run</button>
       <button class="btn big" id="decision-push">🎲 Push for the next lock</button>
+      <button class="btn big" id="decision-extra" hidden>✨ Use +1 Move assist</button>
     </div>
   </div>
 </div>
@@ -306,7 +349,7 @@ gnokey maketx call \
 
 <div id="toasts" aria-live="polite"></div>
 
-<script src="engine.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<script src="engine.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>
