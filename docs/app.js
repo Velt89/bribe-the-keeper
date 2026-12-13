@@ -952,6 +952,19 @@ if (typeof document !== 'undefined' && E) {
         setTimeout(() => panel.classList.remove('scout-flash'), 1800);
         panel.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
       }
+    } else {
+      // Other assists change meters/turn-limit/lootbar above the shop —
+      // bring the event line (their receipt) into view and flash it.
+      const line = $('#event-line');
+      if (line) {
+        const reduce = window.matchMedia &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        line.classList.remove('event-flash');
+        void line.offsetWidth;
+        line.classList.add('event-flash');
+        setTimeout(() => line.classList.remove('event-flash'), 1800);
+        line.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+      }
     }
     if (app.run.over && app.run.ending === 'fullClear') {
       $('#stage').classList.add('cleared', 'celebrate'); burstCoins(); Sound.fanfare();
@@ -1078,6 +1091,8 @@ if (typeof document !== 'undefined' && E) {
     $('#loot-amount').textContent = E.lootForLocks(run.locksOpened) + ' gold';
     $('#purse-amount').textContent = run.purse + ' gold';
     $('#grab-btn').disabled = run.over || run.locksOpened < 1;
+    const insBadge = $('#insurance-badge');
+    if (insBadge) insBadge.hidden = !run.insured;
     $('#tell-badge').hidden = !(run.tellBonus && !run.over);
     $('#transcript-chip').textContent = 'transcript: ' + (run.tokens.join(',') || '—');
 
