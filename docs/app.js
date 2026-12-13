@@ -934,11 +934,25 @@ if (typeof document !== 'undefined' && E) {
     if (kind === 'extra') bits.push('turn limit now ' + turnLimitOf(app.run));
     if (kind === 'round') bits.push('+' + (ev.trustGain || 0) + ' Trust · ' + (ev.suspicionDelta || 0) + ' Suspicion');
     if (kind === 'insurance') bits.push('thrown out keeps half the open loot');
-    if (kind === 'scout') bits.push('weakness revealed below');
+    if (kind === 'scout') bits.push('scout report opened');
     if (kind === 'undo') bits.push('last move taken back');
     if ((ev.newLocks || []).length) { bits.push('🔓 lock open!'); burstCoins(); Sound.lock(); }
     eventLine(bits.join(' · '));
     render();
+    if (kind === 'scout') {
+      // Scout report renders below the tall assist shop — on a phone it
+      // lands off-screen, so bring it into view and flash it once.
+      const panel = $('#scout-panel');
+      if (panel && !panel.hidden) {
+        const reduce = window.matchMedia &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        panel.classList.remove('scout-flash');
+        void panel.offsetWidth; // restart the flash animation
+        panel.classList.add('scout-flash');
+        setTimeout(() => panel.classList.remove('scout-flash'), 1800);
+        panel.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+      }
+    }
     if (app.run.over && app.run.ending === 'fullClear') {
       $('#stage').classList.add('cleared', 'celebrate'); burstCoins(); Sound.fanfare();
       setTimeout(() => finishUi(KEEPER_UI[app.run.keeperId].clear), 700);
