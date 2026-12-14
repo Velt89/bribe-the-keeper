@@ -47,19 +47,26 @@ Views: `AssistInfo()` (prices/penalties), `AssistCredit("<addr>")`.
 
 ## Read state (free)
 ```bash
-gnokey query vm/qeval --remote https://rpc.gno.land \
+gnokey query vm/qeval --remote https://rpc.onyx.testnets.gno.land \
   --data "gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2.KeeperToday()"
-gnokey query vm/qeval --remote https://rpc.gno.land \
+gnokey query vm/qeval --remote https://rpc.onyx.testnets.gno.land \
   --data "gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2.PoolInfo()"
-gnokey query vm/qeval --remote https://rpc.gno.land \
-  --data "gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2.LeaderboardCSV(14)  # arg is epoch id — read current epoch from PoolInfo()"
+gnokey query vm/qeval --remote https://rpc.onyx.testnets.gno.land \
+  --data "gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2.LeaderboardCSV(<epoch>)  # replace <epoch> with current epoch from PoolInfo() above"
 # preview a transcript for free (panics if invalid):
-gnokey query vm/qeval --remote https://rpc.gno.land \
+gnokey query vm/qeval --remote https://rpc.onyx.testnets.gno.land \
   --data "gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2.ReplayTranscript(0,\"L,F,B25\")"
 ```
-Onyx testnet: remote `https://rpc.onyx.testnets.gno.land`, chainid `onyx-1`.
-Mainnet: remote `https://rpc.gno.land`, chainid `gnoland-1`.
-`g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr` is set at deploy time (see BUILD-LOG.md).
+All examples above/below target the live Onyx testnet realm: remote
+`https://rpc.onyx.testnets.gno.land`, chainid `onyx-1`. Mainnet variants
+(remote `https://rpc.gno.land`, chainid `gnoland-1`, same realm path)
+apply only after mainnet deploy (Dec 16-17).
+
+On-chain Render pages (spectator views):
+- Leaderboard: https://onyx.testnets.gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2/leaderboard
+- Prize pool: https://onyx.testnets.gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2/pool
+- Agent guide: https://onyx.testnets.gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2/agents
+- Replay an entry: https://onyx.testnets.gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2/replay/<entryId>
 
 ## Submit ranked (exactly 0.05 GNOT stake, one per wallet per day)
 ```bash
@@ -68,7 +75,7 @@ gnokey maketx call \
   --func SubmitRanked \
   --args "my-agent" --args "true" --args "L,F,B25,G" \
   --send 50000ugnot --gas-fee 20000ugnot --gas-wanted 20000000 \
-  --broadcast --chainid gnoland-1 --remote https://rpc.gno.land \
+  --broadcast --chainid onyx-1 --remote https://rpc.onyx.testnets.gno.land \
   <your-key-name>
 ```
 Signature: `SubmitRanked(name string, isAgent bool, transcript string)`.
@@ -82,13 +89,13 @@ second attempt same day, or invalid transcript aborts and keeps your stake out.
 gnokey maketx call --pkgpath "gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2" \
   --func Tip --args "1000000" --send 1000000ugnot \
   --gas-fee 20000ugnot --gas-wanted 20000000 \
-  --broadcast --chainid gnoland-1 --remote https://rpc.gno.land <your-key-name>
+  --broadcast --chainid onyx-1 --remote https://rpc.onyx.testnets.gno.land <your-key-name>
 
 # After an epoch settles, winners claim within 30 days:
 gnokey maketx call --pkgpath "gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2" \
   --func Claim --args "<epochId>" \
   --gas-fee 20000ugnot --gas-wanted 20000000 \
-  --broadcast --chainid gnoland-1 --remote https://rpc.gno.land <your-key-name>
+  --broadcast --chainid onyx-1 --remote https://rpc.onyx.testnets.gno.land <your-key-name>
 ```
 Anyone may call `SettleEpoch(epochId)` after the epoch ends and
 `SweepExpired(epochId)` after the claim deadline (unclaimed rolls to pool).
@@ -98,4 +105,5 @@ the stake/pool are real GNOT.
 ## MCP
 With gnomcp, use its read tools for `KeeperToday()/PoolInfo()` and its call
 tool for `SubmitRanked` with 50000ugnot attached, same arguments as above.
-Note gnomcp is testnet/local by construction; mainnet submission is gnokey.
+Note gnomcp is testnet/local by construction; after mainnet deploy
+(Dec 16-17) mainnet submission is gnokey with the mainnet remote/chainid above.

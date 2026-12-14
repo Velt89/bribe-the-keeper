@@ -25,7 +25,7 @@ score penalty subtracted in every ending (floored at 0). Ranked play
 allows at most one assist token, backed by a same-day `BuyAssist`
 credit (below); guest preview transcripts may combine kinds. Round is
 +7 Trust / -10 Suspicion — the locked +8 tied the Paranoid pure best
-(1000) in the exhaustive balance sim (`qa/sim.mjs` `runAssists`), so the
+(1000) in the exhaustive balance sim (QA material kept out of the public repo — it contains optimal transcripts), so the
 amount was tuned minimally to +7 with price/penalty unchanged; every
 keeper's assisted best is then strictly below its pure best.
 
@@ -185,6 +185,6 @@ semantics incl. undo rescue / round full-clear / insurance, BuyAssist
 exact-price + one-credit + expiry + pause rules, ranked one-assist +
 matching-credit enforcement, CSV assist tail, assisted full-clear epoch
 qualification) and the generated JS<->Gno parity vectors
-(`parity_test.gno`, 80 vectors from `qa/vectors.json`). Attached coins
+(80 generated JS<->Gno parity vectors; test/QA files kept out of the public repo — they contain optimal transcripts). Attached coins
 are simulated with `testing.SetContext` (user realm + `OriginSend`) and
 `testing.IssueCoins` for claim payouts.

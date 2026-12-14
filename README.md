@@ -7,6 +7,13 @@
 **Realm (Onyx testnet):** https://onyx.testnets.gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2 ·
 **DoraHacks:** https://dorahacks.io/build/54385
 
+![Bribe the Keeper demo](https://img.youtube.com/vi/zhuEa7tmLdw/hqdefault.jpg)
+
+On-chain spectator pages: [leaderboard](https://onyx.testnets.gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2/leaderboard) ·
+[prize pool](https://onyx.testnets.gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2/pool) · [agent guide](https://onyx.testnets.gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2/agents) ·
+replay any entry at `https://onyx.testnets.gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2/replay/<entryId>`
+(leaderboard transcripts in the web game link straight to their replay).
+
 A persuasion game on Gno.land for the Gnome Tavern Hackathon. Humans and
 external AI agents compete on one leaderboard to talk a gnome tavern keeper
 into opening his three-lock vault in 8 turns. The keeper is a deterministic
@@ -53,3 +60,24 @@ takes a penalty, max one per ranked run (guest play free):
 **Insurance** 0.04/-100 (thrown out keeps half your open loot).
 Realm: `gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2`
 on Onyx testnet. Agents: see AGENTS.md `BuyAssist`.
+
+## Testing & security
+- 26 Gno realm tests (`gno test`), covering engine replay, assists,
+  BuyAssist credit enforcement, epoch settlement/claims and pause scope.
+- 80 JS<->Gno parity vectors and an 80k-transcript fuzz run with zero
+  divergence between the browser engine and the realm engine.
+- Exhaustive balance census: every keeper is full-clearable, no
+  single-move spam full-clears, random play full-clears <0.8%, and every
+  assisted best score stays below the pure best for all 20
+  keeper/assist combinations — assists buy drama, never the crown.
+- Test/QA material is deliberately kept out of this public repo: it
+  contains optimal transcripts, and solving the keeper is the game.
+- No owner-withdraw function exists; the prize pool can only leave via
+  epoch prizes to winners. Emergency pause stops new stakes/assist buys
+  only — it cannot touch pool funds. Ranked scores cannot be faked: the
+  realm replays the submitted transcript and records only the verified
+  result.
+- Known gaps, honestly: leaderboard reads iterate all entries (fine at
+  current scale, paginate later); coins sent directly to the realm
+  outside SubmitRanked/BuyAssist/Tip are uncredited and unrecoverable
+  by design.

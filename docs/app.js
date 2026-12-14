@@ -294,7 +294,7 @@ function shareTextFor(state) {
   return '🍺 Bribe the Keeper — I scored ' + state.score + ' vs ' + keeper.name +
     ' the keeper (' + state.locksOpened + '/3 locks, ' + ending + ', ' +
     state.turnsUsed + ' turns). Transcript: ' + state.tokens.join(',') +
-    ' — can you out-talk him before last call?';
+    ' — can you out-talk him before last call? Play: https://velt89.github.io/bribe-the-keeper/';
 }
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -1209,6 +1209,12 @@ if (typeof document !== 'undefined' && E) {
           (r.fullClear ? ' 🏆' : r.thrownOut ? ' 🚪' : '') + '</li>').join('') + '</ul>'
       : '';
   }
+  function transcriptCell(r) {
+    const label = escapeHtml(r.transcript);
+    if (r.demo || !(r.id > 0) || !app.net.realmPath) return label;
+    const href = app.net.gnoweb + '/' + app.net.realmPath.replace(/^gno\.land\//, '') + '/replay/' + r.id;
+    return '<a href="' + href + '" target="_blank" rel="noopener" title="On-chain replay of entry #' + r.id + '">' + label + '</a>';
+  }
   function renderBoard(rows, statusText) {
     $('#board-status').textContent = statusText;
     $('#board-body').innerHTML = rows.length ? rows.map((r, i) =>
@@ -1218,7 +1224,7 @@ if (typeof document !== 'undefined' && E) {
       (r.demo ? ' (demo)' : '') + '</td><td><strong>' + r.score + '</strong></td><td>' +
       r.locks + '/3' + (r.fullClear ? ' 🏆' : '') + '</td><td>' +
       (E.KEEPERS[r.keeperId] ? E.KEEPERS[r.keeperId].name : r.keeperId) +
-      '</td><td class="tx">' + escapeHtml(r.transcript) + '</td></tr>').join('')
+      '</td><td class="tx">' + transcriptCell(r) + '</td></tr>').join('')
       : '<tr><td colspan="6">No ranked entries this epoch yet — be the first full clear.</td></tr>';
     renderRecentEntries(rows);
   }
@@ -1232,6 +1238,11 @@ if (typeof document !== 'undefined' && E) {
     if (pool && pool.keeper) bits.push('Keeper: ' + pool.keeper);
     if (pool && pool.entries !== null)
       bits.push(pool.entries + (pool.entries === 1 ? ' ranked entry' : ' ranked entries'));
+    if (pool && pool.day !== null && pool.epoch !== null) {
+      const daysLeft = (pool.epoch + 1) * 7 - pool.day; // epoch = floor(day/7), 7-day epochs
+      bits.push('epoch ends in ' + daysLeft + (daysLeft === 1 ? ' day' : ' days') +
+        ' · top-3 full clears split 90%');
+    }
     if (pool && pool.paused) bits.push('⏸ ranked paused');
     $('#pool-note').textContent = bits.join(' · ');
     if (poolUgnot !== null && app.lastPoolUgnot !== null && poolUgnot !== app.lastPoolUgnot && !reducedMotion) {
@@ -1262,7 +1273,7 @@ if (typeof document !== 'undefined' && E) {
       $('#pool-note').textContent = 'Realm not deployed yet on ' + app.net.label +
         ' — guest play is fully live; pool, board and ranked switch on at deploy. Rows below are demo data.';
       $('#epoch-label').textContent = '(demo board)';
-      renderBoard(DEMO_ROWS, 'Demo board — no realm configured for ' + app.net.label + ' yet (CONFIG.realmPath in app.js).');
+      renderBoard(DEMO_ROWS, 'Demo board — mainnet realm deploying Dec 16–17; rows below are demo data.');
       updateRankedAvailability();
       return;
     }
@@ -1310,7 +1321,7 @@ if (typeof document !== 'undefined' && E) {
       btn.disabled = true;
       btn.textContent = 'Submit ranked (realm not deployed yet)';
       $('#ranked-status').textContent =
-        'Ranked submit activates once the realm is deployed and CONFIG.realmPath is set for ' +
+        'Ranked submit activates once the realm is deployed on ' +
         app.net.label + '. Your transcript is ready to copy meanwhile.';
     } else if (assistKindsInTranscript($('#ranked-transcript').value).length > 1) {
       btn.disabled = true;

@@ -1,6 +1,6 @@
 # Bribe the Keeper — Canonical Engine Spec (v2 final tuning, 2026-12-12)
 
-v2 changes vs v1 (balance sims, qa/QA-REPORT.md): Greedy Bribe baseTrust
+v2 changes vs v1 (balance sims; QA material kept out of the public repo — it contains optimal transcripts): Greedy Bribe baseTrust
 24->16, Romantic Poet Flatter baseTrust 24->18. All balance gates pass.
 
 Single source of truth. Gno realm and JS engine MUST implement this exactly.

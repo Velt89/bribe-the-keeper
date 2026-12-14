@@ -71,8 +71,9 @@ vault, Trust/Suspicion meters, prize-pool HUD, six move cards. Mock flaws
 fixed in build: accurate meter widths, opened lock visibly open, LISTEN =
 ear icon, title banner present.
 
-## Route to submission (not done by local build)
-Fresh deployer key (user backs up seed) → Onyx testnet deploy + DoraHacks
-submit by Dec 15 (batch-2 cutoff Dec 16 01:00 UTC) → mainnet deploy from
-same key + Details lines before Dec 18 08:00 WIB → optional 5 GNOT pool seed
-with user approval.
+## Route to submission
+Fresh seedless local deployer key → Onyx testnet deploy (live,
+bribethekeeper2) → DoraHacks submitted Dec 14 as Build 54385, Under
+Review (batch-2 cutoff Dec 16 01:00 UTC) → mainnet deploy from same key
++ Details lines before Dec 18 08:00 WIB → optional 5 GNOT pool seed
+only with explicit user approval.

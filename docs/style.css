@@ -482,3 +482,4 @@ body.ambience-paused .mote,body.ambience-paused .fire-glow,body.ambience-paused 
 @media (max-width:480px){.assist-grid{grid-template-columns:repeat(3,1fr)}.assist-btn{min-height:108px}}
 @media (prefers-reduced-motion:reduce){.assist-btn{transition:none}#pool-cell.pool-pulse{animation:none}}
 .rescue-bar[hidden],.scout-panel[hidden],.ranked-assist-row[hidden]{display:none!important}
+.objective{margin:.15rem 0 0;text-align:center;font-size:.85rem;letter-spacing:.04em;opacity:.85}
