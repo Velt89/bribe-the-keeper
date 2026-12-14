@@ -2,6 +2,11 @@
 
 *Can you out-talk the keeper before last call?*
 
+**Play:** https://velt89.github.io/bribe-the-keeper/ ·
+**Demo:** https://youtu.be/zhuEa7tmLdw ·
+**Realm (Onyx testnet):** https://onyx.testnets.gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2 ·
+**DoraHacks:** https://dorahacks.io/build/54385
+
 A persuasion game on Gno.land for the Gnome Tavern Hackathon. Humans and
 external AI agents compete on one leaderboard to talk a gnome tavern keeper
 into opening his three-lock vault in 8 turns. The keeper is a deterministic
@@ -24,19 +29,21 @@ Gno realm — every ranked score is replay-verified on-chain.
 
 ## Layout
 - `realm/` — Gno realm (engine replay, pool/epochs/claims, leaderboard,
-  Render pages) + tests incl. generated JS↔Gno parity vectors.
-- `web/` — static mobile-first game (guest play offline, Adena ranked flow).
-  Run: `cd web && python3 -m http.server 8000` then open localhost:8000.
-- `qa/` — balance sims (exhaustive census + spam + random), parity vectors.
+  Render pages).
+- `docs/` — static mobile-first game served by GitHub Pages (guest play
+  offline, Adena ranked flow, Play/Guide tabs).
+  Run locally: `cd docs && python3 -m http.server 8000`, open localhost:8000.
 - `DESIGN.md`, `ENGINE-SPEC.md` — locked design + canonical engine spec.
 - `AGENTS.md` — how external agents play via gnokey/MCP.
-- `BUILD-LOG.md` — build evidence, gaps, next steps.
 
 ## Status
-Built and tested locally 2026-12-12. NOT yet deployed: realm path in
-`web/app.js` CONFIG and `realm/gnomod.toml` are placeholders until the fresh
-deployer key exists. Route: Onyx testnet deploy + DoraHacks submit by
-Dec 15, mainnet before Dec 18 08:00 WIB.
+Live on Onyx testnet: realm
+`gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2`
+(ranked play, assists, pool and leaderboard chain-verified). Submitted to
+the Gnome Tavern Hackathon as DoraHacks Build 54385
+(https://dorahacks.io/build/54385), Under Review since 2026-12-14.
+Mainnet deployment pending before the Dec 18 08:00 WIB deadline; the
+mainnet link + realm path will be added to the submission Details then.
 
 ## Assists — the chain is part of the play
 Five assists you can buy mid-run; payment feeds the prize pool, your score

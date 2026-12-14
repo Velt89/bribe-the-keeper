@@ -1293,7 +1293,12 @@ if (typeof document !== 'undefined' && E) {
         renderBoard([], 'Could not read the realm on ' + app.net.label + ': ' + err.message +
           ' Guest play is unaffected.');
         $('#pool-amount').textContent = '— GNOT';
-      } // quiet poll failure: keep last good board/pool on screen
+        $('#pool-note').textContent = 'Prize pool read unavailable right now — guest play works, ranked needs the chain.';
+      } else if (app.lastPoolUgnot === null) {
+        // quiet poll failure before any successful read: don't leave the
+        // "Reading…" default (or a stale claim) up forever
+        $('#pool-note').textContent = 'Prize pool read unavailable right now — guest play works, ranked needs the chain.';
+      } // quiet poll failure after a good read: keep last good board/pool
     }
     updateRankedAvailability();
   }
