@@ -215,14 +215,26 @@ function parseLeaderboardCSV(text) {
   return rows;
 }
 
-/* PoolInfo() format is realm-defined; pull the pool ugnot figure out
-   defensively and keep the raw string for display. */
+/* PoolInfo() returns key=value pairs:
+   poolUgnot,epoch,day,keeperId,keeper,paused,stakeUgnot,entries,height.
+   Parse defensively; never show the raw string to players. */
 function parsePoolInfo(text) {
   const s = String(text || '');
+  const kv = {};
+  for (const part of s.split(',')) {
+    const i = part.indexOf('=');
+    if (i > 0) kv[part.slice(0, i).trim()] = part.slice(i + 1).trim();
+  }
   let ugnot = null;
-  let m = s.match(/pool[^0-9]*(\d[\d_]*)/i) || s.match(/(\d[\d_]*)\s*ugnot/i);
-  if (m) ugnot = parseInt(m[1].replace(/_/g, ''), 10);
-  return { raw: s.trim(), poolUgnot: ugnot };
+  if (/^\d+$/.test(kv.poolUgnot || '')) ugnot = parseInt(kv.poolUgnot, 10);
+  else {
+    const m = s.match(/pool[^0-9]*(\d[\d_]*)/i) || s.match(/(\d[\d_]*)\s*ugnot/i);
+    if (m) ugnot = parseInt(m[1].replace(/_/g, ''), 10);
+  }
+  const num = v => (/^-?\d+$/.test(v || '') ? parseInt(v, 10) : null);
+  return { poolUgnot: ugnot, epoch: num(kv.epoch), day: num(kv.day),
+    keeper: kv.keeper || null, entries: num(kv.entries),
+    paused: kv.paused === 'true' };
 }
 function formatGnot(ugnot) {
   if (ugnot === null || ugnot === undefined) return '— GNOT';
@@ -1211,9 +1223,17 @@ if (typeof document !== 'undefined' && E) {
     renderRecentEntries(rows);
   }
   /* Pool ticker pulse (transform/opacity only) when the value changes. */
-  function setPoolDisplay(poolUgnot, raw) {
+  function setPoolDisplay(pool) {
+    const poolUgnot = pool ? pool.poolUgnot : null;
     $('#pool-amount').textContent = formatGnot(poolUgnot);
-    $('#pool-note').textContent = raw ? ('Pool: ' + raw) : '';
+    const bits = [];
+    if (pool && pool.epoch !== null) bits.push('Epoch ' + pool.epoch);
+    if (pool && pool.day !== null) bits.push('Day ' + pool.day);
+    if (pool && pool.keeper) bits.push('Keeper: ' + pool.keeper);
+    if (pool && pool.entries !== null)
+      bits.push(pool.entries + (pool.entries === 1 ? ' ranked entry' : ' ranked entries'));
+    if (pool && pool.paused) bits.push('⏸ ranked paused');
+    $('#pool-note').textContent = bits.join(' · ');
     if (poolUgnot !== null && app.lastPoolUgnot !== null && poolUgnot !== app.lastPoolUgnot && !reducedMotion) {
       const cell = $('#pool-cell');
       if (cell) {
@@ -1257,7 +1277,7 @@ if (typeof document !== 'undefined' && E) {
       const csv = await qeval('LeaderboardCSV(' + epoch + ')');
       const keeperToday = await qeval('KeeperToday()');
       const pool = parsePoolInfo(poolRaw);
-      setPoolDisplay(pool.poolUgnot, pool.raw);
+      setPoolDisplay(pool);
       if (typeof keeperToday === 'number' && E.KEEPERS[keeperToday]) {
         app.chainKeeper = keeperToday;
         if (app.todayKeeper !== keeperToday) {
