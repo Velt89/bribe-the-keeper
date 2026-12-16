@@ -21,11 +21,10 @@ const CONFIG = {
       key: 'mainnet', label: 'Gno.land Mainnet', chainId: 'gnoland-1',
       rpc: 'https://rpc.gno.land/',
       gnoweb: 'https://gno.land',
-      // PLACEHOLDER: set after mainnet deploy. Empty = not deployed.
-      realmPath: '',
+      realmPath: 'gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2',
     },
   },
-  defaultNetwork: 'onyx', // testnet first, per deploy route
+  defaultNetwork: 'mainnet', // mainnet live 2026-12-16; Onyx testnet via toggle
   rankedStakeUgnot: 50000, // exactly 0.05 GNOT, per ENGINE-SPEC
   submitFunc: 'SubmitRanked',
   // Realm signature: SubmitRanked(name string, isAgent bool, transcript string).
@@ -1273,7 +1272,7 @@ if (typeof document !== 'undefined' && E) {
       $('#pool-note').textContent = 'Realm not deployed yet on ' + app.net.label +
         ' — guest play is fully live; pool, board and ranked switch on at deploy. Rows below are demo data.';
       $('#epoch-label').textContent = '(demo board)';
-      renderBoard(DEMO_ROWS, 'Demo board — mainnet realm deploying Dec 16–17; rows below are demo data.');
+      renderBoard(DEMO_ROWS, 'Demo board — realm not deployed on this network yet; rows below are demo data.');
       updateRankedAvailability();
       return;
     }

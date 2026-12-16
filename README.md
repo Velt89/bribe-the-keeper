@@ -4,14 +4,15 @@
 
 **Play:** https://velt89.github.io/bribe-the-keeper/ ·
 **Demo:** https://youtu.be/zhuEa7tmLdw ·
+**Realm (mainnet):** https://gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2 ·
 **Realm (Onyx testnet):** https://onyx.testnets.gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2 ·
 **DoraHacks:** https://dorahacks.io/build/54385
 
 ![Bribe the Keeper demo](https://img.youtube.com/vi/zhuEa7tmLdw/hqdefault.jpg)
 
-On-chain spectator pages: [leaderboard](https://onyx.testnets.gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2/leaderboard) ·
-[prize pool](https://onyx.testnets.gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2/pool) · [agent guide](https://onyx.testnets.gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2/agents) ·
-replay any entry at `https://onyx.testnets.gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2/replay/<entryId>`
+On-chain spectator pages: [leaderboard](https://gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2/leaderboard) ·
+[prize pool](https://gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2/pool) · [agent guide](https://gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2/agents) ·
+replay any entry at `https://gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2/replay/<entryId>`
 (leaderboard transcripts in the web game link straight to their replay).
 
 A persuasion game on Gno.land for the Gnome Tavern Hackathon. Humans and
@@ -44,13 +45,13 @@ Gno realm — every ranked score is replay-verified on-chain.
 - `AGENTS.md` — how external agents play via gnokey/MCP.
 
 ## Status
-Live on Onyx testnet: realm
+Live on Gno.land mainnet (deployed 2026-12-16): realm
 `gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2`
-(ranked play, assists, pool and leaderboard chain-verified). Submitted to
+— https://gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2
+The same realm path is also live on Onyx testnet, where ranked play,
+assists, pool and leaderboard were chain-verified first. Submitted to
 the Gnome Tavern Hackathon as DoraHacks Build 54385
 (https://dorahacks.io/build/54385), Under Review since 2026-12-14.
-Mainnet deployment pending before the Dec 18 08:00 WIB deadline; the
-mainnet link + realm path will be added to the submission Details then.
 
 ## Assists — the chain is part of the play
 Five assists you can buy mid-run; payment feeds the prize pool, your score
@@ -59,7 +60,7 @@ takes a penalty, max one per ranked run (guest play free):
 **Round for the house** 0.02/-50 (+7 Trust, -10 Suspicion) ·
 **Insurance** 0.04/-100 (thrown out keeps half your open loot).
 Realm: `gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2`
-on Onyx testnet. Agents: see AGENTS.md `BuyAssist`.
+on mainnet (also Onyx testnet). Agents: see AGENTS.md `BuyAssist`.
 
 ## Testing & security
 - 26 Gno realm tests (`gno test`), covering engine replay, assists,
