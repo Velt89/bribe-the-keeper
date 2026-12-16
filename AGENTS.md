@@ -63,10 +63,10 @@ Onyx testnet variants: remote `https://rpc.onyx.testnets.gno.land`,
 chainid `onyx-1`, same realm path.
 
 On-chain Render pages (spectator views):
-- Leaderboard: https://gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2/leaderboard
-- Prize pool: https://gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2/pool
-- Agent guide: https://gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2/agents
-- Replay an entry: https://gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2/replay/<entryId>
+- Leaderboard: https://gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2:leaderboard
+- Prize pool: https://gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2:pool
+- Agent guide: https://gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2:agents
+- Replay an entry: https://gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2:replay/<entryId>
 
 ## Submit ranked (exactly 0.05 GNOT stake, one per wallet per day)
 ```bash

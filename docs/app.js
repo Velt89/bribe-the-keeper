@@ -1130,7 +1130,9 @@ if (typeof document !== 'undefined' && E) {
     });
     // practice chips
     $$('.keeper-chip').forEach(chip => {
-      chip.classList.toggle('selected', +chip.dataset.keeper === run.keeperId);
+      const kid = +chip.dataset.keeper;
+      chip.classList.toggle('selected', kid === run.keeperId);
+      if (E.KEEPERS[kid]) chip.textContent = E.KEEPERS[kid].name + (kid === app.todayKeeper ? ' (today)' : '');
     });
     $('#practice-note').textContent = run.keeperId === app.todayKeeper
       ? 'today’s keeper — ranked-eligible run'
@@ -1211,7 +1213,7 @@ if (typeof document !== 'undefined' && E) {
   function transcriptCell(r) {
     const label = escapeHtml(r.transcript);
     if (r.demo || !(r.id > 0) || !app.net.realmPath) return label;
-    const href = app.net.gnoweb + '/' + app.net.realmPath.replace(/^gno\.land\//, '') + '/replay/' + r.id;
+    const href = app.net.gnoweb + '/' + app.net.realmPath.replace(/^gno\.land\//, '') + ':replay/' + r.id;
     return '<a href="' + href + '" target="_blank" rel="noopener" title="On-chain replay of entry #' + r.id + '">' + label + '</a>';
   }
   function renderBoard(rows, statusText) {

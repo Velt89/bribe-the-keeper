@@ -274,7 +274,8 @@ button.move-card:active:not(:disabled) { transform: translateY(1px) scale(.98); 
 .nettoggle button { background: rgba(0,0,0,.35); color: var(--parchment); border: none; padding: 7px 16px; font-size: .92rem; }
 .nettoggle button.selected { background: linear-gradient(180deg, var(--gold-bright), #c98a12); color: #4a2c04; font-weight: bold; }
 
-.board-wrap { overflow-x: auto; }
+#board-status { overflow-wrap: anywhere; }
+.board-wrap { overflow-x: auto; max-width: 100%; }
 .board { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .board th, .board td { padding: 7px 8px; text-align: left; border-bottom: 1px solid rgba(176,138,74,.35); white-space: nowrap; }
 .board th { color: var(--gold-bright); }

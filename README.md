@@ -3,16 +3,16 @@
 *Can you out-talk the keeper before last call?*
 
 **Play:** https://velt89.github.io/bribe-the-keeper/ ·
-**Demo:** https://youtu.be/zhuEa7tmLdw ·
+**Demo:** https://youtu.be/9rWzYh_5jTc ·
 **Realm (mainnet):** https://gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2 ·
 **Realm (Onyx testnet):** https://onyx.testnets.gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2 ·
 **DoraHacks:** https://dorahacks.io/build/54385
 
-![Bribe the Keeper demo](https://img.youtube.com/vi/zhuEa7tmLdw/hqdefault.jpg)
+![Bribe the Keeper demo](https://img.youtube.com/vi/9rWzYh_5jTc/hqdefault.jpg)
 
-On-chain spectator pages: [leaderboard](https://gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2/leaderboard) ·
-[prize pool](https://gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2/pool) · [agent guide](https://gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2/agents) ·
-replay any entry at `https://gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2/replay/<entryId>`
+On-chain spectator pages: [leaderboard](https://gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2:leaderboard) ·
+[prize pool](https://gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2:pool) · [agent guide](https://gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2:agents) ·
+replay any entry at `https://gno.land/r/g1xf7z5jcnue72xhr5fg789g972w95y3mxv4zdgr/bribethekeeper2:replay/<entryId>`
 (leaderboard transcripts in the web game link straight to their replay).
 
 A persuasion game on Gno.land for the Gnome Tavern Hackathon. Humans and
